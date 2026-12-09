@@ -2,6 +2,7 @@
 #define HEADER_MOONSTYLE
 
 #include "mostQtHeaders.h"
+#include <QSortFilterProxyModel>
 
 class QFormatScheme;
 class QMainWindow;
@@ -41,12 +42,15 @@ struct MoonSettings {
     QString themeId = QStringLiteral("tokyonight_moon");
     bool smoothCursor = true;
     int lineNumberMode = 0; // 0 = Absolute, 1 = Hybrid (Neovim), 2 = Relative
-    int opacity = 100;      // 50..100 (%)
+    int opacity = 100;      // 50..100 (%) overall window opacity
+    int blurMode = 0;       // 0 = Off, 1 = Acrylic, 2 = Mica, 3 = Mica Alt
+    int glassOpacity = 78;  // 35..100 (%) surface alpha when blur is enabled
     bool autoCompile = false;
     int autoCompileDelayMs = 10000; // 10 seconds default
     bool autoOpenLogOnError = false;
     bool minimalUI = true;
     bool hideStatusBar = true;
+    bool hideMenuBar = true;
     bool sidebarVisible = true;
     int sidebarWidth = 240;
     QByteArray sidebarSplitterState;
@@ -61,9 +65,21 @@ public:
     static const QList<MoonTheme> &themes();
     static MoonTheme themeById(const QString &id);
     static QString resolveMonoFontFamily();
-    static QString buildStyleSheet(const MoonTheme &t, const QString &monoFont);
+    static QString buildStyleSheet(const MoonTheme &t, const QString &monoFont,
+                                   int blurMode = 0, int glassOpacity = 100);
     static void applyThemeToFormatScheme(QFormatScheme *scheme, const MoonTheme &t);
+    static void applyWindowBackdrop(QMainWindow *win, const MoonSettings &settings);
     static void applyAll(QMainWindow *win, QFormatScheme *scheme, const MoonSettings &settings);
+};
+
+class MoonFilesFilterProxy : public QSortFilterProxyModel
+{
+    Q_OBJECT
+public:
+    explicit MoonFilesFilterProxy(QObject *parent = nullptr);
+
+protected:
+    bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override;
 };
 
 class MoonThemeCard : public QFrame
@@ -100,6 +116,7 @@ signals:
 private slots:
     void onThemeClicked(const QString &themeId);
     void onOpacityChanged(int val);
+    void onGlassOpacityChanged(int val);
     void onDelayChanged(int val);
     void onResetCurrentTab();
     void onCancel();
@@ -119,9 +136,13 @@ private:
 
     QCheckBox *m_chkMinimalUI = nullptr;
     QCheckBox *m_chkHideStatusBar = nullptr;
+    QCheckBox *m_chkHideMenuBar = nullptr;
     QCheckBox *m_chkSmoothCursor = nullptr;
     QCheckBox *m_chkAutoOpenLog = nullptr;
     QComboBox *m_cmbLineNumbers = nullptr;
+    QComboBox *m_cmbBlurMode = nullptr;
+    QSlider *m_sliderGlassOpacity = nullptr;
+    QLabel *m_lblGlassOpacity = nullptr;
     QSlider *m_sliderOpacity = nullptr;
     QLabel *m_lblOpacity = nullptr;
     QSlider *m_sliderDelay = nullptr;

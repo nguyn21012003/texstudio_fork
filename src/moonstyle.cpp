@@ -9,6 +9,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QFileSystemModel>
 #include <QFontDatabase>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -22,6 +23,10 @@
 #include <QTabWidget>
 #include <QVBoxLayout>
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
+
 // ---------------------------------------------------------------------------
 // Settings persistence
 // ---------------------------------------------------------------------------
@@ -32,11 +37,14 @@ void MoonSettings::load(QSettings *settings)
     smoothCursor = settings->value(QStringLiteral("MoonStyle/SmoothCursor"), true).toBool();
     lineNumberMode = qBound(0, settings->value(QStringLiteral("MoonStyle/LineNumberMode"), 0).toInt(), 2);
     opacity = qBound(50, settings->value(QStringLiteral("MoonStyle/Opacity"), 100).toInt(), 100);
+    blurMode = qBound(0, settings->value(QStringLiteral("MoonStyle/BlurMode"), 0).toInt(), 3);
+    glassOpacity = qBound(35, settings->value(QStringLiteral("MoonStyle/GlassOpacity"), 78).toInt(), 100);
     autoCompile = settings->value(QStringLiteral("MoonStyle/AutoCompile"), false).toBool();
     autoCompileDelayMs = qBound(1000, settings->value(QStringLiteral("MoonStyle/AutoCompileDelayMs"), 10000).toInt(), 30000);
     autoOpenLogOnError = settings->value(QStringLiteral("MoonStyle/AutoOpenLogOnError"), false).toBool();
     minimalUI = settings->value(QStringLiteral("MoonStyle/MinimalUI"), true).toBool();
     hideStatusBar = settings->value(QStringLiteral("MoonStyle/HideStatusBar"), true).toBool();
+    hideMenuBar = settings->value(QStringLiteral("MoonStyle/HideMenuBar"), true).toBool();
     sidebarVisible = settings->value(QStringLiteral("MoonStyle/SidebarVisible"), true).toBool();
     sidebarWidth = qBound(160, settings->value(QStringLiteral("MoonStyle/SidebarWidth"), 240).toInt(), 520);
     sidebarSplitterState = settings->value(QStringLiteral("MoonStyle/SidebarSplitterState")).toByteArray();
@@ -49,18 +57,67 @@ void MoonSettings::save(QSettings *settings) const
     settings->setValue(QStringLiteral("MoonStyle/SmoothCursor"), smoothCursor);
     settings->setValue(QStringLiteral("MoonStyle/LineNumberMode"), lineNumberMode);
     settings->setValue(QStringLiteral("MoonStyle/Opacity"), opacity);
+    settings->setValue(QStringLiteral("MoonStyle/BlurMode"), blurMode);
+    settings->setValue(QStringLiteral("MoonStyle/GlassOpacity"), glassOpacity);
     settings->setValue(QStringLiteral("MoonStyle/AutoCompile"), autoCompile);
     settings->setValue(QStringLiteral("MoonStyle/AutoCompileDelayMs"), autoCompileDelayMs);
     settings->setValue(QStringLiteral("MoonStyle/AutoOpenLogOnError"), autoOpenLogOnError);
     settings->setValue(QStringLiteral("MoonStyle/MinimalUI"), minimalUI);
     settings->setValue(QStringLiteral("MoonStyle/HideStatusBar"), hideStatusBar);
+    settings->setValue(QStringLiteral("MoonStyle/HideMenuBar"), hideMenuBar);
     settings->setValue(QStringLiteral("MoonStyle/SidebarVisible"), sidebarVisible);
     settings->setValue(QStringLiteral("MoonStyle/SidebarWidth"), sidebarWidth);
     settings->setValue(QStringLiteral("MoonStyle/SidebarSplitterState"), sidebarSplitterState);
 }
 
 // ---------------------------------------------------------------------------
-// 15 Curated Themes (Official Palettes + VS Code High Contrast)
+// Clean File Tree Proxy (hides noisy LaTeX build artifacts like Texifier)
+// ---------------------------------------------------------------------------
+MoonFilesFilterProxy::MoonFilesFilterProxy(QObject *parent)
+    : QSortFilterProxyModel(parent)
+{
+}
+
+bool MoonFilesFilterProxy::filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const
+{
+    auto *fs = qobject_cast<QFileSystemModel *>(sourceModel());
+    if (!fs) return true;
+    const QModelIndex idx = fs->index(sourceRow, 0, sourceParent);
+    if (!idx.isValid()) return true;
+    if (fs->isDir(idx)) {
+        const QString name = fs->fileName(idx);
+        return name != QLatin1String(".git") && name != QLatin1String("__pycache__");
+    }
+    const QString name = fs->fileName(idx).toLower();
+    if (name.endsWith(QLatin1String(".synctex.gz"))
+        || name.endsWith(QLatin1String(".synctex(busy)"))
+        || name.endsWith(QLatin1String(".run.xml"))
+        || name.endsWith(QLatin1String(".fdb_latexmk"))) {
+        return false;
+    }
+    static const QSet<QString> hiddenExts = {
+        QStringLiteral("aux"), QStringLiteral("log"), QStringLiteral("fls"),
+        QStringLiteral("out"), QStringLiteral("toc"), QStringLiteral("lof"),
+        QStringLiteral("lot"), QStringLiteral("bbl"), QStringLiteral("blg"),
+        QStringLiteral("bcf"), QStringLiteral("nav"), QStringLiteral("snm"),
+        QStringLiteral("vrb"), QStringLiteral("xdv"), QStringLiteral("idx"),
+        QStringLiteral("ilg"), QStringLiteral("ind"), QStringLiteral("dvi"),
+        QStringLiteral("bak"), QStringLiteral("tmp"), QStringLiteral("thm"),
+        QStringLiteral("acn"), QStringLiteral("acr"), QStringLiteral("alg"),
+        QStringLiteral("glg"), QStringLiteral("glo"), QStringLiteral("gls"),
+        QStringLiteral("ist"), QStringLiteral("lol"), QStringLiteral("brf"),
+        QStringLiteral("spl"), QStringLiteral("synctex")
+    };
+    const int dot = name.lastIndexOf(QLatin1Char('.'));
+    if (dot > 0) {
+        const QString ext = name.mid(dot + 1);
+        if (hiddenExts.contains(ext)) return false;
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// 16 Curated Themes (Official Palettes + Pure Black OLED + VS Code HC)
 // ---------------------------------------------------------------------------
 const QList<MoonTheme> &MoonStyleManager::themes()
 {
@@ -70,6 +127,12 @@ const QList<MoonTheme> &MoonStyleManager::themes()
             "#1e2030", "#222436", "#26293e", "#2f334d", "#2d3f76", "#3e68d7", "#3b4261",
             "#c8d3f5", "#828bb8", "#636da6",
             "#82aaff", "#86e1fc", "#4fd6be", "#c3e88d", "#ffc777", "#ff966c", "#c099ff", "#ff757f"
+        },
+        {
+            "pure_black_oled", "Pure Black — OLED", false, false,
+            "#000000", "#000000", "#0a0a0e", "#14141b", "#1d2842", "#2563eb", "#1e1e28",
+            "#e6e8f0", "#9aa0b4", "#5a6078",
+            "#7aa2f7", "#7dcfff", "#5de4c7", "#a6e3a1", "#f9e2af", "#ff9e64", "#c099ff", "#f7768e"
         },
         {
             "tokyonight_night", "Tokyo Night — Night", false, false,
@@ -189,15 +252,119 @@ QString MoonStyleManager::resolveMonoFontFamily()
     return QStringLiteral("Consolas");
 }
 
-QString MoonStyleManager::buildStyleSheet(const MoonTheme &t, const QString &monoFont)
+QString MoonStyleManager::buildStyleSheet(const MoonTheme &t, const QString &monoFont,
+                                          int blurMode, int glassOpacity)
 {
+    auto surfaceColor = [&](const QString &hex, int alphaScalePct = 100) -> QString {
+        if (blurMode <= 0) return hex;
+        const QColor c(hex);
+        const int a = qBound(45, qRound(255.0 * (qBound(35, glassOpacity, 100) / 100.0) * (alphaScalePct / 100.0)), 245);
+        return QStringLiteral("rgba(%1, %2, %3, %4)").arg(c.red()).arg(c.green()).arg(c.blue()).arg(a);
+    };
+
+    const QString bgSurface = surfaceColor(t.bg, 100);
+    const QString bgDarkSurface = surfaceColor(t.bgDark, 92);
+    const QString winBg = (blurMode > 0) ? QStringLiteral("transparent") : t.bg;
+
     QString qss = QStringLiteral(R"(
-QMainWindow, QDialog {
+QMainWindow {
+    background-color: %WIN_BG%;
+    color: %FG%;
+}
+QDialog {
     background-color: %BG%;
     color: %FG%;
 }
+QMainWindow::separator {
+    background-color: %BORDER%;
+    width: 1px;
+    height: 1px;
+}
 QWidget {
     color: %FG%;
+}
+QAbstractScrollArea {
+    border: none;
+}
+QFrame#MoonTopBar {
+    background-color: %BG_DARK_SURF%;
+    border: none;
+    border-bottom: 1px solid %BORDER%;
+}
+QPushButton#MoonTopBtn, QToolButton#MoonTopBtn {
+    background-color: transparent;
+    color: %FG_DARK%;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 4px 9px;
+    font-size: 12px;
+    font-weight: 500;
+}
+QPushButton#MoonTopBtn:hover, QToolButton#MoonTopBtn:hover {
+    background-color: %BG_HIGHLIGHT%;
+    border: 1px solid %HC_BORDER%;
+    color: %FG%;
+}
+QPushButton#MoonTopBtn:checked, QToolButton#MoonTopBtn:checked {
+    background-color: %BG_VISUAL%;
+    border: 1px solid %HC_BORDER%;
+    color: %FG%;
+}
+QPushButton#MoonTopBtn:disabled, QToolButton#MoonTopBtn:disabled {
+    color: %COMMENT%;
+    background-color: transparent;
+}
+QPushButton#MoonTypesetBtn {
+    background-color: %BG_SEARCH%;
+    color: #ffffff;
+    border: 1px solid %BLUE%;
+    border-radius: 7px;
+    padding: 4px 14px;
+    font-size: 12px;
+    font-weight: 700;
+}
+QPushButton#MoonTypesetBtn:hover {
+    background-color: %BLUE%;
+    color: %BG_DARK%;
+}
+QPushButton#MoonAutoBtn {
+    background-color: %BG_CARD%;
+    color: %FG_DARK%;
+    border: 1px solid %BORDER%;
+    border-radius: 7px;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 600;
+}
+QPushButton#MoonAutoBtn:hover {
+    background-color: %BG_HIGHLIGHT%;
+    color: %FG%;
+}
+QPushButton#MoonAutoBtn:checked {
+    background-color: %BG_VISUAL%;
+    border: 1px solid %GREEN%;
+    color: %GREEN%;
+}
+QPushButton#MoonStatusBtn {
+    background-color: transparent;
+    color: %COMMENT%;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-weight: 600;
+}
+QPushButton#MoonStatusBtn:hover {
+    background-color: %BG_HIGHLIGHT%;
+    color: %FG%;
+}
+QLabel#MoonTopFileLabel {
+    color: %COMMENT%;
+    font-family: "%MONO%", "Consolas", monospace;
+    font-size: 11px;
+    padding: 0 6px;
+    background: transparent;
+    border: none;
 }
 QMenuBar {
     background-color: %BG_DARK%;
@@ -271,32 +438,33 @@ QStatusBar {
 }
 QTabWidget::pane {
     border: none;
-    border-top: 1px solid %BORDER%;
-    background-color: %BG%;
+    background-color: %BG_SURF%;
 }
 QTabBar {
-    background-color: %BG_DARK%;
+    background-color: %BG_DARK_SURF%;
+    border-bottom: 1px solid %BORDER%;
 }
 QTabBar::tab {
-    background-color: %BG_DARK%;
-    color: %FG_DARK%;
+    background-color: transparent;
+    color: %COMMENT%;
     border: none;
-    border-right: 1px solid %BORDER%;
+    border-bottom: 2px solid transparent;
     padding: 7px 14px;
     font-family: "%MONO%", "Consolas", monospace;
-    font-size: 12px;
+    font-size: 11.5px;
+    margin-right: 2px;
 }
 QTabBar::tab:hover {
     background-color: %BG_HIGHLIGHT%;
     color: %FG%;
 }
 QTabBar::tab:selected {
-    background-color: %BG%;
-    color: %CYAN%;
-    border-top: 2px solid %BLUE%;
+    background-color: %BG_SURF%;
+    color: %FG%;
+    border-bottom: 2px solid %BLUE%;
     border-left: 1px solid %HC_BORDER%;
     border-right: 1px solid %HC_BORDER%;
-    font-weight: 700;
+    font-weight: 600;
 }
 QSplitter::handle {
     background-color: %BORDER%;
@@ -315,11 +483,11 @@ QSplitter#MoonSidebarSplitter::handle:vertical:hover {
     background-color: %BLUE%;
 }
 QWidget#MoonSidebar {
-    background-color: %BG_DARK%;
+    background-color: %BG_DARK_SURF%;
     border-right: 1px solid %BORDER%;
 }
 QFrame#MoonSidebarHeader {
-    background-color: %BG_DARK%;
+    background-color: %BG_DARK_SURF%;
     border-bottom: 1px solid %BORDER%;
 }
 QLabel#MoonSidebarTitle {
@@ -337,7 +505,7 @@ QLabel#MoonSidebarSubTitle {
     border: none;
 }
 QTreeView#MoonFilesTree, QTreeWidget#MoonTocTree {
-    background-color: %BG_DARK%;
+    background-color: %BG_DARK_SURF%;
     color: %FG%;
     border: none;
     outline: none;
@@ -441,13 +609,13 @@ QSlider::handle:horizontal {
 }
 QScrollBar:vertical {
     background: transparent;
-    width: 9px;
-    margin: 2px;
+    width: 7px;
+    margin: 2px 1px;
 }
 QScrollBar::handle:vertical {
     background: %BORDER%;
-    border-radius: 4px;
-    min-height: 26px;
+    border-radius: 3px;
+    min-height: 28px;
 }
 QScrollBar::handle:vertical:hover {
     background: %COMMENT%;
@@ -457,13 +625,13 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
 }
 QScrollBar:horizontal {
     background: transparent;
-    height: 9px;
-    margin: 2px;
+    height: 7px;
+    margin: 1px 2px;
 }
 QScrollBar::handle:horizontal {
     background: %BORDER%;
-    border-radius: 4px;
-    min-width: 26px;
+    border-radius: 3px;
+    min-width: 28px;
 }
 QScrollBar::handle:horizontal:hover {
     background: %COMMENT%;
@@ -478,11 +646,20 @@ QToolTip {
     border-radius: 6px;
     padding: 5px 8px;
 }
-#lineNumberPanel, #foldPanel, #lineMarkPanel, #statusPanel {
+#lineNumberPanel, #foldPanel, #lineMarkPanel {
+    background-color: %BG_SURF%;
+    color: %COMMENT%;
+    border: none;
+}
+#statusPanel {
     background-color: %BG_DARK%;
     color: %COMMENT%;
+    border-top: 1px solid %BORDER%;
 }
 )");
+    qss.replace("%WIN_BG%", winBg);
+    qss.replace("%BG_SURF%", bgSurface);
+    qss.replace("%BG_DARK_SURF%", bgDarkSurface);
     qss.replace("%BG_DARK%", t.bgDark);
     qss.replace("%BG%", t.bg);
     qss.replace("%BG_CARD%", t.bgCard);
@@ -569,13 +746,120 @@ void MoonStyleManager::applyThemeToFormatScheme(QFormatScheme *scheme, const Moo
     setBg("latexSyntaxMistake", t.red, 60);
 }
 
+void MoonStyleManager::applyWindowBackdrop(QMainWindow *win, const MoonSettings &settings)
+{
+    if (!win) return;
+    const MoonTheme t = themeById(settings.themeId);
+    const int mode = qBound(0, settings.blurMode, 3);
+    const bool enableBlur = (mode > 0);
+
+    win->setWindowOpacity(qBound(50, settings.opacity, 100) / 100.0);
+
+#ifdef Q_OS_WIN
+    HWND hwnd = reinterpret_cast<HWND>(win->winId());
+    if (!hwnd) return;
+
+    struct MoonMargins {
+        int cxLeftWidth;
+        int cxRightWidth;
+        int cyTopHeight;
+        int cyBottomHeight;
+    };
+    using FnDwmSetWindowAttribute = HRESULT (WINAPI *)(HWND, DWORD, LPCVOID, DWORD);
+    using FnDwmExtendFrameIntoClientArea = HRESULT (WINAPI *)(HWND, const MoonMargins *);
+
+    HMODULE hDwm = LoadLibraryW(L"dwmapi.dll");
+    FnDwmSetWindowAttribute fnSetAttr = hDwm
+        ? reinterpret_cast<FnDwmSetWindowAttribute>(reinterpret_cast<void *>(GetProcAddress(hDwm, "DwmSetWindowAttribute")))
+        : nullptr;
+    FnDwmExtendFrameIntoClientArea fnExtend = hDwm
+        ? reinterpret_cast<FnDwmExtendFrameIntoClientArea>(reinterpret_cast<void *>(GetProcAddress(hDwm, "DwmExtendFrameIntoClientArea")))
+        : nullptr;
+
+    // Match Windows title bar dark/light mode to active theme
+    if (fnSetAttr) {
+        const BOOL useDark = t.isLight ? FALSE : TRUE;
+        if (FAILED(fnSetAttr(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &useDark, sizeof(useDark)))) {
+            fnSetAttr(hwnd, 19 /* Win10 1903 fallback */, &useDark, sizeof(useDark));
+        }
+    }
+
+    win->setAttribute(Qt::WA_NoSystemBackground, enableBlur);
+    win->setAutoFillBackground(!enableBlur);
+
+    if (fnExtend) {
+        MoonMargins margins = enableBlur ? MoonMargins{-1, -1, -1, -1} : MoonMargins{0, 0, 0, 0};
+        fnExtend(hwnd, &margins);
+    }
+
+    bool win11Applied = false;
+    if (fnSetAttr) {
+        // 1=None, 2=Mica, 3=Acrylic, 4=MicaAlt
+        int backdropType = 1;
+        if (mode == 1) backdropType = 3;
+        else if (mode == 2) backdropType = 2;
+        else if (mode == 3) backdropType = 4;
+        HRESULT hr = fnSetAttr(hwnd, 38 /* DWMWA_SYSTEMBACKDROP_TYPE */, &backdropType, sizeof(backdropType));
+        win11Applied = SUCCEEDED(hr);
+    }
+
+    // Fallback for Windows 10 / older Win11 via SetWindowCompositionAttribute
+    if (!win11Applied || !enableBlur) {
+        struct MoonAccentPolicy {
+            int AccentState;
+            int AccentFlags;
+            DWORD GradientColor;
+            int AnimationId;
+        };
+        struct MoonWindowCompositionAttribData {
+            int Attrib;
+            PVOID pvData;
+            SIZE_T cbData;
+        };
+        using FnSetWindowCompositionAttribute = BOOL (WINAPI *)(HWND, MoonWindowCompositionAttribData *);
+        HMODULE hUser32 = GetModuleHandleW(L"user32.dll");
+        auto fnSetComp = hUser32
+            ? reinterpret_cast<FnSetWindowCompositionAttribute>(reinterpret_cast<void *>(GetProcAddress(hUser32, "SetWindowCompositionAttribute")))
+            : nullptr;
+        if (fnSetComp) {
+            MoonAccentPolicy accent{};
+            if (!enableBlur) {
+                accent.AccentState = 0; // ACCENT_DISABLED
+            } else {
+                const QColor base(t.bgDark);
+                const DWORD alphaByte = static_cast<DWORD>(qBound(40, qRound(255.0 * settings.glassOpacity / 100.0), 235));
+                accent.AccentState = (mode == 1) ? 4 /* ACRYLIC */ : 3 /* BLURBEHIND */;
+                accent.AccentFlags = 2;
+                accent.GradientColor = (alphaByte << 24)
+                    | (static_cast<DWORD>(base.blue()) << 16)
+                    | (static_cast<DWORD>(base.green()) << 8)
+                    | static_cast<DWORD>(base.red());
+            }
+            MoonWindowCompositionAttribData data{};
+            data.Attrib = 19; // WCA_ACCENT_POLICY
+            data.pvData = &accent;
+            data.cbData = sizeof(accent);
+            fnSetComp(hwnd, &data);
+        }
+    }
+
+    if (hDwm) {
+        FreeLibrary(hDwm);
+    }
+    win->update();
+#else
+    Q_UNUSED(t)
+    Q_UNUSED(enableBlur)
+#endif
+}
+
 void MoonStyleManager::applyAll(QMainWindow *win, QFormatScheme *scheme, const MoonSettings &settings)
 {
     const MoonTheme t = themeById(settings.themeId);
     const QString mono = resolveMonoFontFamily();
 
     if (qApp) {
-        qApp->setStyleSheet(buildStyleSheet(t, mono));
+        qApp->setStyleSheet(buildStyleSheet(t, mono, settings.blurMode, settings.glassOpacity));
         QPalette pal = qApp->palette();
         pal.setColor(QPalette::Window, QColor(t.bg));
         pal.setColor(QPalette::WindowText, QColor(t.fg));
@@ -595,6 +879,7 @@ void MoonStyleManager::applyAll(QMainWindow *win, QFormatScheme *scheme, const M
 
     QEditor::setSmoothCursorEnabled(settings.smoothCursor);
     QEditor::setSmoothCaretColor(t.highContrast ? QColor(t.fg) : QColor(t.cyan));
+    QEditor::setBackgroundAlpha(settings.blurMode > 0 ? qBound(60, qRound(255.0 * settings.glassOpacity / 100.0), 245) : 255);
     QLineNumberPanel::setLineNumberMode(settings.lineNumberMode);
 
     for (QEditor *ed : QEditor::editors()) {
@@ -608,7 +893,7 @@ void MoonStyleManager::applyAll(QMainWindow *win, QFormatScheme *scheme, const M
     }
 
     if (win) {
-        win->setWindowOpacity(qBound(50, settings.opacity, 100) / 100.0);
+        applyWindowBackdrop(win, settings);
     }
 }
 
@@ -755,7 +1040,10 @@ QWidget *MoonAppearanceDialog::buildThemesTab()
 
 QWidget *MoonAppearanceDialog::buildEditorTab()
 {
-    auto *tab = new QWidget(this);
+    auto *scroll = new QScrollArea(this);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    auto *tab = new QWidget(scroll);
     auto *tlay = new QVBoxLayout(tab);
     tlay->setContentsMargins(16, 16, 16, 16);
     tlay->setSpacing(12);
@@ -782,6 +1070,14 @@ QWidget *MoonAppearanceDialog::buildEditorTab()
         emit liveSettingsChanged(m_working);
     });
     c1Lay->addWidget(m_chkHideStatusBar);
+
+    m_chkHideMenuBar = new QCheckBox(tr("Hide classic menu bar (use unified Texifier header + ≡ toggle)"), c1);
+    m_chkHideMenuBar->setChecked(m_working.hideMenuBar);
+    connect(m_chkHideMenuBar, &QCheckBox::toggled, this, [this](bool on) {
+        m_working.hideMenuBar = on;
+        emit liveSettingsChanged(m_working);
+    });
+    c1Lay->addWidget(m_chkHideMenuBar);
 
     m_chkSmoothCursor = new QCheckBox(tr("120Hz Smooth Cursor (gliding caret + smooth breathing blink)"), c1);
     m_chkSmoothCursor->setChecked(m_working.smoothCursor);
@@ -823,15 +1119,48 @@ QWidget *MoonAppearanceDialog::buildEditorTab()
     c2Lay->addWidget(m_cmbLineNumbers);
     tlay->addWidget(c2);
 
-    // Card 3: Window Opacity %
+    // Card 3: Backdrop Blur & Window Transparency %
     auto *c3 = new QFrame(tab);
     c3->setObjectName(QStringLiteral("MoonSettingCard"));
     auto *c3Lay = new QVBoxLayout(c3);
     c3Lay->setContentsMargins(14, 12, 14, 12);
-    c3Lay->setSpacing(6);
+    c3Lay->setSpacing(8);
+
+    auto *bTitle = new QLabel(tr("Backdrop Blur (Windows 10/11 Frosted Glass)"), c3);
+    bTitle->setStyleSheet(QStringLiteral("font-weight: 700;"));
+    c3Lay->addWidget(bTitle);
+
+    m_cmbBlurMode = new QComboBox(c3);
+    m_cmbBlurMode->addItem(tr("Off — Solid Background"), 0);
+    m_cmbBlurMode->addItem(tr("Acrylic Blur — Frosted Glass"), 1);
+    m_cmbBlurMode->addItem(tr("Mica — Windows 11 Wallpaper Tint"), 2);
+    m_cmbBlurMode->addItem(tr("Mica Alt — Deep Tinted Glass"), 3);
+    m_cmbBlurMode->setCurrentIndex(qBound(0, m_working.blurMode, 3));
+    connect(m_cmbBlurMode, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
+        m_working.blurMode = qBound(0, idx, 3);
+        if (m_sliderGlassOpacity) m_sliderGlassOpacity->setEnabled(m_working.blurMode > 0);
+        emit liveSettingsChanged(m_working);
+    });
+    c3Lay->addWidget(m_cmbBlurMode);
+
+    auto *gHdr = new QHBoxLayout();
+    auto *gTitle = new QLabel(tr("Glass Background Opacity (keeps text 100% sharp)"), c3);
+    m_lblGlassOpacity = new QLabel(QStringLiteral("%1%").arg(m_working.glassOpacity), c3);
+    m_lblGlassOpacity->setStyleSheet(QStringLiteral("font-weight: 700;"));
+    gHdr->addWidget(gTitle);
+    gHdr->addStretch();
+    gHdr->addWidget(m_lblGlassOpacity);
+    c3Lay->addLayout(gHdr);
+
+    m_sliderGlassOpacity = new QSlider(Qt::Horizontal, c3);
+    m_sliderGlassOpacity->setRange(35, 98);
+    m_sliderGlassOpacity->setValue(qBound(35, m_working.glassOpacity, 98));
+    m_sliderGlassOpacity->setEnabled(m_working.blurMode > 0);
+    connect(m_sliderGlassOpacity, &QSlider::valueChanged, this, &MoonAppearanceDialog::onGlassOpacityChanged);
+    c3Lay->addWidget(m_sliderGlassOpacity);
 
     auto *oHdr = new QHBoxLayout();
-    auto *oTitle = new QLabel(tr("Window Transparency / Opacity"), c3);
+    auto *oTitle = new QLabel(tr("Window Transparency / Overall Opacity"), c3);
     oTitle->setStyleSheet(QStringLiteral("font-weight: 700;"));
     m_lblOpacity = new QLabel(QStringLiteral("%1%").arg(m_working.opacity), c3);
     m_lblOpacity->setStyleSheet(QStringLiteral("font-weight: 700;"));
@@ -872,7 +1201,8 @@ QWidget *MoonAppearanceDialog::buildEditorTab()
     tlay->addWidget(c4);
 
     tlay->addStretch();
-    return tab;
+    scroll->setWidget(tab);
+    return scroll;
 }
 
 void MoonAppearanceDialog::onThemeClicked(const QString &themeId)
@@ -895,6 +1225,15 @@ void MoonAppearanceDialog::onOpacityChanged(int val)
     emit liveSettingsChanged(m_working);
 }
 
+void MoonAppearanceDialog::onGlassOpacityChanged(int val)
+{
+    m_working.glassOpacity = val;
+    if (m_lblGlassOpacity) {
+        m_lblGlassOpacity->setText(QStringLiteral("%1%").arg(val));
+    }
+    emit liveSettingsChanged(m_working);
+}
+
 void MoonAppearanceDialog::onDelayChanged(int val)
 {
     m_working.autoCompileDelayMs = val * 1000;
@@ -909,9 +1248,12 @@ void MoonAppearanceDialog::onResetCurrentTab()
     } else {
         m_chkMinimalUI->setChecked(true);
         m_chkHideStatusBar->setChecked(true);
+        m_chkHideMenuBar->setChecked(true);
         m_chkSmoothCursor->setChecked(true);
         m_chkAutoOpenLog->setChecked(false);
         m_cmbLineNumbers->setCurrentIndex(0);
+        m_cmbBlurMode->setCurrentIndex(0);
+        m_sliderGlassOpacity->setValue(78);
         m_sliderOpacity->setValue(100);
         m_sliderDelay->setValue(10);
     }
@@ -927,9 +1269,12 @@ void MoonAppearanceDialog::onSave()
 {
     m_working.minimalUI = m_chkMinimalUI->isChecked();
     m_working.hideStatusBar = m_chkHideStatusBar->isChecked();
+    m_working.hideMenuBar = m_chkHideMenuBar->isChecked();
     m_working.smoothCursor = m_chkSmoothCursor->isChecked();
     m_working.autoOpenLogOnError = m_chkAutoOpenLog->isChecked();
     m_working.lineNumberMode = m_cmbLineNumbers->currentData().toInt();
+    m_working.blurMode = m_cmbBlurMode->currentData().toInt();
+    m_working.glassOpacity = m_sliderGlassOpacity->value();
     m_working.opacity = m_sliderOpacity->value();
     m_working.autoCompileDelayMs = m_sliderDelay->value() * 1000;
     MoonStyleManager::applyAll(m_parentWin, m_scheme, m_working);

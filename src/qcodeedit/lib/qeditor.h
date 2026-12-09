@@ -361,6 +361,8 @@ class QCE_EXPORT QEditor : public QAbstractScrollArea
 		static void setSmoothCursorEnabled(bool enabled);
 		static QColor smoothCaretColor();
 		static void setSmoothCaretColor(const QColor& color);
+		static int backgroundAlpha();
+		static void setBackgroundAlpha(int alpha);
 				
 		static QEditorInputBindingInterface* registeredInputBinding(const QString& n);
 		static QString defaultInputBindingId();
@@ -785,6 +787,7 @@ public slots:
 		QBasicTimer m_smoothCaretTimer;
 		static bool s_smoothCursorEnabled;
 		static QColor s_smoothCaretColor;
+		static int s_bgAlpha;
 };
 
 Q_DECLARE_OPERATORS_FOR_FLAGS(QEditor::State)

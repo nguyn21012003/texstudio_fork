@@ -275,6 +275,7 @@ QReliableFileWatch* QEditor::watcher()
 int QEditor::m_defaultFlags = QEditor::MouseWheelZoom | QEditor::AutoIndent | QEditor::AdjustIndent | QEditor::AutoCloseChars | QEditor::ShowPlaceholders;
 bool QEditor::s_smoothCursorEnabled = true;
 QColor QEditor::s_smoothCaretColor = QColor(QStringLiteral("#86e1fc"));
+int QEditor::s_bgAlpha = 255;
 
 bool QEditor::isSmoothCursorEnabled()
 {
@@ -312,6 +313,24 @@ void QEditor::setSmoothCaretColor(const QColor& color)
 		for (QEditor *ed : m_editors) {
 			if (ed) ed->viewport()->update();
 		}
+	}
+}
+
+int QEditor::backgroundAlpha()
+{
+	return s_bgAlpha;
+}
+
+void QEditor::setBackgroundAlpha(int alpha)
+{
+	s_bgAlpha = qBound(40, alpha, 255);
+	const bool translucent = (s_bgAlpha < 255);
+	for (QEditor *ed : m_editors) {
+		if (!ed || !ed->viewport()) continue;
+		ed->setAttribute(Qt::WA_NoSystemBackground, translucent);
+		ed->viewport()->setAttribute(Qt::WA_NoSystemBackground, translucent);
+		ed->viewport()->setAutoFillBackground(!translucent);
+		ed->viewport()->update();
 	}
 }
 
@@ -585,6 +604,11 @@ void QEditor::init(bool actions,QDocument *doc)
 	m_smoothCaretIntervalMs = 0;
 	m_smoothCaretIdle.start();
 	m_smoothCaretFrame.start();
+	if (s_bgAlpha < 255 && viewport()) {
+		setAttribute(Qt::WA_NoSystemBackground, true);
+		viewport()->setAttribute(Qt::WA_NoSystemBackground, true);
+		viewport()->setAutoFillBackground(false);
+	}
 
 	if ( m_defaultBinding )
 	{
@@ -3408,7 +3432,16 @@ void QEditor::paintEvent(QPaintEvent */*e*/)
 	// then shows n.x lines and when scolled to the very bottom, the .x < 1 line
 	// exceeds the document height.
     const QRectF rect(0, 0, width, height);
-    p.fillRect(rect, bg);
+	if ( s_bgAlpha < 255 ) {
+		QColor bc = bg.color();
+		bc.setAlpha(s_bgAlpha);
+		p.save();
+		p.setCompositionMode(QPainter::CompositionMode_Source);
+		p.fillRect(rect, bc);
+		p.restore();
+	} else {
+		p.fillRect(rect, bg);
+	}
 
 	p.save();
 	m_doc->draw(&p, ctx);
