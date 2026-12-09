@@ -702,6 +702,7 @@ private slots:
     void packageListReadCompleted(std::set<QString> packages);
 
 	void openMoonAppearanceDialog();
+	void openMoonCommandPalette();
 	void toggleAutoCompile(bool enabled);
 	void onEditorTextChangedForAutoCompile();
 	void onAutoCompileTimeout();
@@ -785,7 +786,7 @@ protected:
     void setupMoonSidebar();
     void updateMoonFilesRoot();
     void updateMoonTopBarFile();
-    void openMoonPdfMenu();
+    void showCurrentPdfInExplorer();
     void openPdfInEmbeddedViewer(const QString &pdfPath);
     void onMoonFileClicked(const QModelIndex &index);
     void onMoonFileDoubleClicked(const QModelIndex &index);
@@ -800,6 +801,7 @@ protected:
     QPushButton *m_btnTopNew = nullptr;
     QPushButton *m_btnTopOpen = nullptr;
     QPushButton *m_btnTopSave = nullptr;
+    QPushButton *m_btnTopPalette = nullptr;
     QPushButton *m_btnTopTypeset = nullptr;
     QPushButton *m_btnTopStop = nullptr;
     QPushButton *m_btnTopAuto = nullptr;

@@ -1,4 +1,5 @@
 #include "moonstyle.h"
+#include <algorithm>
 
 #include "qformat.h"
 #include "qformatscheme.h"
@@ -15,7 +16,10 @@
 #include <QSvgRenderer>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
 #include <QMainWindow>
 #include <QMouseEvent>
 #include <QPushButton>
@@ -339,6 +343,15 @@ QIcon MoonStyleManager::makeIcon(const QString &name, const QString &colorHex, i
     } else if (name == QLatin1String("dot")) {
         body = QStringLiteral(
             "<circle cx='12' cy='12' r='4.2' fill='%1' stroke='none'/>").arg(colorHex);
+    } else if (name == QLatin1String("search")) {
+        body = QStringLiteral(
+            "<circle cx='11' cy='11' r='6.5'/>"
+            "<line x1='16.2' y1='16.2' x2='20.5' y2='20.5'/>");
+    } else if (name == QLatin1String("folder-reveal")) {
+        body = QStringLiteral(
+            "<path d='M3.5 6.5A2 2 0 0 1 5.5 4.5h4.2l1.8 2.2h7a2 2 0 0 1 2 2v8.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z'/>"
+            "<polyline points='11.5 11.5 15 11.5 15 15'/>"
+            "<line x1='9.5' y1='17' x2='15' y2='11.5'/>");
     }
 
     const QByteArray svg = QStringLiteral(
@@ -531,6 +544,61 @@ QLabel#MoonTopFileLabel {
     padding: 0 6px;
     background: transparent;
     border: none;
+}
+QPushButton#MoonPaletteTrigger {
+    background-color: %BG_CARD%;
+    color: %FG_DARK%;
+    border: 1px solid %BORDER%;
+    border-radius: 7px;
+    padding: 3px 14px;
+    min-height: 22px;
+    max-height: 26px;
+    min-width: 240px;
+    max-width: 460px;
+    text-align: center;
+    font-family: "%UI_FONT%", "%MONO%", sans-serif;
+    font-size: 11.5px;
+    font-weight: 500;
+}
+QPushButton#MoonPaletteTrigger:hover {
+    background-color: %BG_HIGHLIGHT%;
+    border: 1px solid %BLUE%;
+    color: %FG%;
+}
+QDialog#MoonCommandPalette {
+    background-color: %BG_DARK%;
+    border: 1px solid %BORDER%;
+    border-radius: 12px;
+}
+QLineEdit#MoonPaletteInput {
+    background-color: %BG_CARD%;
+    color: %FG%;
+    border: 1px solid %BLUE%;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-family: "%UI_FONT%", "%MONO%", sans-serif;
+    font-size: 13px;
+}
+QListWidget#MoonPaletteList {
+    background-color: transparent;
+    color: %FG%;
+    border: none;
+    outline: none;
+    font-family: "%UI_FONT%", "%MONO%", sans-serif;
+    font-size: 12px;
+}
+QListWidget#MoonPaletteList::item {
+    padding: 7px 10px;
+    border-radius: 6px;
+    margin: 1px 0px;
+}
+QListWidget#MoonPaletteList::item:hover {
+    background-color: %BG_HIGHLIGHT%;
+}
+QListWidget#MoonPaletteList::item:selected {
+    background-color: %BG_VISUAL%;
+    color: %FG%;
+    border: 1px solid %HC_BORDER%;
 }
 QMenuBar {
     background-color: %BG_DARK%;
@@ -1121,6 +1189,212 @@ void MoonStyleManager::applyAll(QMainWindow *win, QFormatScheme *scheme, const M
 
     if (win) {
         applyWindowBackdrop(win, settings);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Floating VS Code-style Command Palette
+// ---------------------------------------------------------------------------
+MoonCommandPalette::MoonCommandPalette(const MoonTheme &theme, const QList<MoonPaletteItem> &items, QWidget *parent)
+    : QDialog(parent, Qt::Popup | Qt::FramelessWindowHint), m_theme(theme), m_allItems(items)
+{
+    setObjectName(QStringLiteral("MoonCommandPalette"));
+    setModal(false);
+    setFixedWidth(580);
+    setMaximumHeight(420);
+
+    auto *lay = new QVBoxLayout(this);
+    lay->setContentsMargins(12, 12, 12, 10);
+    lay->setSpacing(8);
+
+    m_input = new QLineEdit(this);
+    m_input->setObjectName(QStringLiteral("MoonPaletteInput"));
+    m_input->setPlaceholderText(tr("Search commands, files, themes, or :line  (Esc to close)"));
+    m_input->setClearButtonEnabled(true);
+    m_input->installEventFilter(this);
+    lay->addWidget(m_input);
+
+    m_list = new QListWidget(this);
+    m_list->setObjectName(QStringLiteral("MoonPaletteList"));
+    m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_list->setUniformItemSizes(true);
+    m_list->setMinimumHeight(260);
+    m_list->setMaximumHeight(330);
+    lay->addWidget(m_list, 1);
+
+    auto *hint = new QLabel(tr("↑↓ Navigate   ↵ Run   > Commands   :123 Go to Line   Esc Close"), this);
+    hint->setStyleSheet(QStringLiteral("color: %1; font-size: 10.5px; padding: 2px 4px; background: transparent; border: none;").arg(m_theme.comment));
+    lay->addWidget(hint);
+
+    connect(m_input, &QLineEdit::textChanged, this, &MoonCommandPalette::onFilterChanged);
+    connect(m_list, &QListWidget::itemActivated, this, &MoonCommandPalette::onItemActivated);
+    connect(m_list, &QListWidget::itemClicked, this, &MoonCommandPalette::onItemActivated);
+
+    populateList(QString());
+    m_input->setFocus();
+}
+
+int MoonCommandPalette::fuzzyScore(const QString &query, const QString &haystack)
+{
+    if (query.isEmpty()) return 1;
+    const QString q = query.toLower();
+    const QString h = haystack.toLower();
+    if (h == q) return 10000;
+    if (h.startsWith(q)) return 8000 - h.length();
+    const int subIdx = h.indexOf(q);
+    if (subIdx >= 0) return 6000 - subIdx * 8 - h.length();
+
+    int qi = 0;
+    int score = 0;
+    int consec = 0;
+    for (int hi = 0; hi < h.length() && qi < q.length(); ++hi) {
+        if (h.at(hi) == q.at(qi)) {
+            ++qi;
+            ++consec;
+            score += 20 + consec * 15;
+            if (hi == 0 || h.at(hi - 1) == QLatin1Char(' ') || h.at(hi - 1) == QLatin1Char(':') || h.at(hi - 1) == QLatin1Char('/')) {
+                score += 25;
+            }
+        } else {
+            consec = 0;
+        }
+    }
+    return (qi == q.length()) ? (2000 + score - h.length()) : -1;
+}
+
+void MoonCommandPalette::populateList(const QString &rawQuery)
+{
+    m_list->clear();
+    QString q = rawQuery.trimmed();
+
+    // :123 -> Go to line
+    if (q.startsWith(QLatin1Char(':'))) {
+        bool ok = false;
+        const int lineNum = q.mid(1).trimmed().toInt(&ok);
+        auto *it = new QListWidgetItem(
+            ok && lineNum > 0
+                ? tr("Go to Line %1").arg(lineNum)
+                : tr("Type a line number, e.g. :42"),
+            m_list);
+        it->setData(Qt::UserRole, -2);
+        it->setData(Qt::UserRole + 1, ok && lineNum > 0 ? lineNum : 0);
+        m_list->addItem(it);
+        m_list->setCurrentRow(0);
+        return;
+    }
+
+    bool commandsOnly = false;
+    if (q.startsWith(QLatin1Char('>'))) {
+        commandsOnly = true;
+        q = q.mid(1).trimmed();
+    }
+
+    struct Scored {
+        int score;
+        int idx;
+    };
+    QVector<Scored> matches;
+    matches.reserve(m_allItems.size());
+
+    for (int i = 0; i < m_allItems.size(); ++i) {
+        const MoonPaletteItem &item = m_allItems.at(i);
+        if (commandsOnly && item.kind == QLatin1String("file")) continue;
+        const QString hay = item.subtitle.isEmpty()
+            ? item.title
+            : (item.subtitle + QLatin1Char(' ') + item.title);
+        const int sc = fuzzyScore(q, hay);
+        if (sc >= 0) {
+            matches.append({sc, i});
+        }
+    }
+
+    if (!q.isEmpty()) {
+        std::stable_sort(matches.begin(), matches.end(), [](const Scored &a, const Scored &b) {
+            return a.score > b.score;
+        });
+    }
+
+    const int limit = qMin(matches.size(), 60);
+    for (int i = 0; i < limit; ++i) {
+        const MoonPaletteItem &item = m_allItems.at(matches.at(i).idx);
+        QString label = item.subtitle.isEmpty()
+            ? item.title
+            : QStringLiteral("%1  —  %2").arg(item.subtitle, item.title);
+        if (!item.shortcut.isEmpty()) {
+            label += QStringLiteral("   [%1]").arg(item.shortcut);
+        }
+        auto *lwItem = new QListWidgetItem(label, m_list);
+        lwItem->setData(Qt::UserRole, matches.at(i).idx);
+        m_list->addItem(lwItem);
+    }
+
+    if (m_list->count() > 0) {
+        m_list->setCurrentRow(0);
+    }
+}
+
+void MoonCommandPalette::onFilterChanged(const QString &text)
+{
+    populateList(text);
+}
+
+void MoonCommandPalette::onItemActivated(QListWidgetItem *item)
+{
+    if (!item) return;
+    const int idx = item->data(Qt::UserRole).toInt();
+    if (idx == -2) {
+        const int lineNum = item->data(Qt::UserRole + 1).toInt();
+        if (lineNum > 0) {
+            m_selected = MoonPaletteItem{};
+            m_selected.kind = QStringLiteral("line");
+            m_selected.payload = QString::number(lineNum);
+            m_hasSelection = true;
+            accept();
+        }
+        return;
+    }
+    if (idx >= 0 && idx < m_allItems.size()) {
+        m_selected = m_allItems.at(idx);
+        m_hasSelection = true;
+        accept();
+    }
+}
+
+bool MoonCommandPalette::eventFilter(QObject *obj, QEvent *ev)
+{
+    if (obj == m_input && ev->type() == QEvent::KeyPress) {
+        auto *ke = static_cast<QKeyEvent *>(ev);
+        if (ke->key() == Qt::Key_Escape) {
+            reject();
+            return true;
+        }
+        if (ke->key() == Qt::Key_Down) {
+            if (m_list->count() > 0) {
+                m_list->setCurrentRow((m_list->currentRow() + 1) % m_list->count());
+            }
+            return true;
+        }
+        if (ke->key() == Qt::Key_Up) {
+            if (m_list->count() > 0) {
+                const int cur = m_list->currentRow();
+                m_list->setCurrentRow(cur <= 0 ? m_list->count() - 1 : cur - 1);
+            }
+            return true;
+        }
+        if (ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter) {
+            onItemActivated(m_list->currentItem());
+            return true;
+        }
+    }
+    return QDialog::eventFilter(obj, ev);
+}
+
+void MoonCommandPalette::showEvent(QShowEvent *ev)
+{
+    QDialog::showEvent(ev);
+    if (m_input) {
+        m_input->setFocus(Qt::PopupFocusReason);
+        m_input->selectAll();
     }
 }
 

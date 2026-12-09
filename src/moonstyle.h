@@ -12,6 +12,9 @@ class QComboBox;
 class QSlider;
 class QLabel;
 class QTabWidget;
+class QLineEdit;
+class QListWidget;
+class QListWidgetItem;
 
 struct MoonTheme {
     QString id;
@@ -84,6 +87,44 @@ public:
 
 protected:
     bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override;
+};
+
+struct MoonPaletteItem {
+    QString title;
+    QString subtitle;
+    QString shortcut;
+    QString kind; // "action", "file", "theme", "line"
+    QString payload;
+    QAction *action = nullptr;
+};
+
+class MoonCommandPalette : public QDialog
+{
+    Q_OBJECT
+public:
+    explicit MoonCommandPalette(const MoonTheme &theme, const QList<MoonPaletteItem> &items,
+                                QWidget *parent = nullptr);
+    bool hasSelection() const { return m_hasSelection; }
+    MoonPaletteItem selectedItem() const { return m_selected; }
+
+protected:
+    bool eventFilter(QObject *obj, QEvent *ev) override;
+    void showEvent(QShowEvent *ev) override;
+
+private slots:
+    void onFilterChanged(const QString &text);
+    void onItemActivated(QListWidgetItem *item);
+
+private:
+    static int fuzzyScore(const QString &query, const QString &haystack);
+    void populateList(const QString &query);
+
+    MoonTheme m_theme;
+    QList<MoonPaletteItem> m_allItems;
+    QLineEdit *m_input = nullptr;
+    QListWidget *m_list = nullptr;
+    bool m_hasSelection = false;
+    MoonPaletteItem m_selected;
 };
 
 class MoonThemeCard : public QFrame
