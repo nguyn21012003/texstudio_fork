@@ -731,7 +731,6 @@ void Texstudio::setupDockWidgets()
         m_toggleDocksAction->setShortcutContext(Qt::WindowShortcut);
         m_toggleDocksAction->setChecked(configManager.getOption("GUI/sidePanel/visible", true).toBool());
         connect(m_toggleDocksAction, &QAction::toggled,this, &Texstudio::toggleDocks);
-        addAction(m_toggleDocksAction);
     }else{
         m_toggleDocksAction->setIcon(getRealIcon("sidebar"));
     }
@@ -2645,6 +2644,7 @@ void Texstudio::updateUserToolMenu()
 	QList<QAction *> actions = m->actions();
 	for (int i = 0; i < actions.size(); i++)
 		actions[i]->setData(BuildManager::TXS_CMD_PREFIX + ids[i]);
+	syncMenuShortcutsToCentral();
 }
 
 #include "QMetaMethod"
@@ -6970,7 +6970,9 @@ void Texstudio::beginRunningCommand(const QString &commandMain, bool latex, bool
     }
 	setStatusMessageProcess(QString(" %1 ").arg(buildManager.getCommandInfo(commandMain).displayName));
 	if (m_btnTopStatus) {
-		m_btnTopStatus->setText(tr("◌ Building…"));
+		const MoonTheme t = MoonStyleManager::themeById(m_moonSettings.themeId);
+		m_btnTopStatus->setIcon(MoonStyleManager::makeIcon(QStringLiteral("dot"), t.yellow, 12));
+		m_btnTopStatus->setText(tr("Building…"));
 	}
 	if (m_btnTopStop) {
 		m_btnTopStop->setEnabled(true);
@@ -7030,7 +7032,9 @@ void Texstudio::endRunningCommand(const QString &commandMain, bool latex, bool p
 	}
 	setStatusMessageProcess(QString(" %1 ").arg(tr("Ready")));
 	if (m_btnTopStatus) {
-		m_btnTopStatus->setText(tr("● Ready"));
+		const MoonTheme t = MoonStyleManager::themeById(m_moonSettings.themeId);
+		m_btnTopStatus->setIcon(MoonStyleManager::makeIcon(QStringLiteral("dot"), t.green, 12));
+		m_btnTopStatus->setText(tr("Ready"));
 	}
 	if (m_btnTopStop) {
 		m_btnTopStop->setEnabled(false);
@@ -14398,6 +14402,36 @@ void Texstudio::collapseSubitems()
     UtilsUi::setSubtreeExpanded(item, false);
 }
 
+static void moonCollectMenuActions(QMenu *menu, QWidget *target)
+{
+    if (!menu || !target) return;
+    for (QAction *a : menu->actions()) {
+        if (!a || a->isSeparator()) continue;
+        if (QMenu *sub = a->menu()) {
+            moonCollectMenuActions(sub, target);
+        } else {
+            target->addAction(a);
+        }
+    }
+}
+
+void Texstudio::syncMenuShortcutsToCentral()
+{
+    if (!m_moonCentralContainer || !menuBar()) return;
+    const QList<QAction *> oldActions = m_moonCentralContainer->actions();
+    for (QAction *a : oldActions) {
+        m_moonCentralContainer->removeAction(a);
+    }
+    for (QAction *top : menuBar()->actions()) {
+        if (top && top->menu()) {
+            moonCollectMenuActions(top->menu(), m_moonCentralContainer);
+        }
+    }
+    if (m_toggleDocksAction) {
+        m_moonCentralContainer->addAction(m_toggleDocksAction);
+    }
+}
+
 void Texstudio::paintEvent(QPaintEvent *e)
 {
     if (m_moonSettings.blurMode > 0) {
@@ -14413,11 +14447,11 @@ void Texstudio::setupMoonTopBar()
 {
     m_moonTopBar = new QFrame(this);
     m_moonTopBar->setObjectName(QStringLiteral("MoonTopBar"));
-    m_moonTopBar->setFixedHeight(40);
+    m_moonTopBar->setFixedHeight(38);
 
     auto *lay = new QHBoxLayout(m_moonTopBar);
     lay->setContentsMargins(10, 4, 10, 4);
-    lay->setSpacing(6);
+    lay->setSpacing(4);
 
     auto makeBtn = [&](const QString &text, const QString &tip, const QString &objName = QStringLiteral("MoonTopBtn"), bool checkable = false) {
         auto *b = new QPushButton(text, m_moonTopBar);
@@ -14426,11 +14460,20 @@ void Texstudio::setupMoonTopBar()
         b->setCheckable(checkable);
         b->setCursor(Qt::PointingHandCursor);
         b->setFocusPolicy(Qt::NoFocus);
+        b->setIconSize(QSize(14, 14));
         return b;
     };
 
+    auto makeSep = [&]() {
+        auto *s = new QFrame(m_moonTopBar);
+        s->setObjectName(QStringLiteral("MoonTopSep"));
+        s->setFrameShape(QFrame::VLine);
+        return s;
+    };
+
     // Left cluster: Sidebar toggle, Menu toggle, File actions
-    m_btnTopSidebar = makeBtn(QStringLiteral("◧"), tr("Toggle Files & Outline Sidebar"), QStringLiteral("MoonTopBtn"), true);
+    m_btnTopSidebar = makeBtn(QString(), tr("Toggle Files & Outline Sidebar (Ctrl+B)"), QStringLiteral("MoonTopIconBtn"), true);
+    m_btnTopSidebar->setIconSize(QSize(15, 15));
     connect(m_btnTopSidebar, &QPushButton::toggled, this, [this](bool on) {
         if (m_toggleDocksAction) {
             m_toggleDocksAction->setChecked(on);
@@ -14439,36 +14482,38 @@ void Texstudio::setupMoonTopBar()
         }
     });
 
-    m_btnTopMenu = makeBtn(QStringLiteral("≡"), tr("Show / Hide Classic Menu Bar"), QStringLiteral("MoonTopBtn"), true);
+    m_btnTopMenu = makeBtn(QString(), tr("Show / Hide Classic Menu Bar"), QStringLiteral("MoonTopIconBtn"), true);
+    m_btnTopMenu->setIconSize(QSize(15, 15));
     connect(m_btnTopMenu, &QPushButton::toggled, this, [this](bool on) {
         m_moonSettings.hideMenuBar = !on;
         if (menuBar()) {
-            menuBar()->setVisible(true);
-            menuBar()->setMaximumHeight(on ? QWIDGETSIZE_MAX : 0);
+            menuBar()->setVisible(on);
         }
+        syncMenuShortcutsToCentral();
         m_moonSettings.save(configManager.getSettings());
     });
 
-    auto *btnNew = makeBtn(tr("New"), tr("New Document (Ctrl+N)"));
-    connect(btnNew, &QPushButton::clicked, this, [this]() { fileNew(); });
+    m_btnTopNew = makeBtn(tr("New"), tr("New Document (Ctrl+N)"));
+    connect(m_btnTopNew, &QPushButton::clicked, this, [this]() { fileNew(); });
 
-    auto *btnOpen = makeBtn(tr("Open"), tr("Open File (Ctrl+O)"));
-    connect(btnOpen, &QPushButton::clicked, this, [this]() { fileOpen(); });
+    m_btnTopOpen = makeBtn(tr("Open"), tr("Open File (Ctrl+O)"));
+    connect(m_btnTopOpen, &QPushButton::clicked, this, [this]() { fileOpen(); });
 
-    auto *btnSave = makeBtn(tr("Save"), tr("Save (Ctrl+S)"));
-    connect(btnSave, &QPushButton::clicked, this, [this]() { fileSave(); });
+    m_btnTopSave = makeBtn(tr("Save"), tr("Save (Ctrl+S)"));
+    connect(m_btnTopSave, &QPushButton::clicked, this, [this]() { fileSave(); });
 
     lay->addWidget(m_btnTopSidebar);
     lay->addWidget(m_btnTopMenu);
-    lay->addSpacing(4);
-    lay->addWidget(btnNew);
-    lay->addWidget(btnOpen);
-    lay->addWidget(btnSave);
+    lay->addWidget(makeSep());
+    lay->addWidget(m_btnTopNew);
+    lay->addWidget(m_btnTopOpen);
+    lay->addWidget(m_btnTopSave);
 
     lay->addStretch(1);
 
     // Center cluster: Signature Texifier Typeset pill + Stop + Auto Compile + Status
-    m_btnTopTypeset = makeBtn(tr("▶  Typeset"), tr("Build & View (F5)"), QStringLiteral("MoonTypesetBtn"));
+    m_btnTopTypeset = makeBtn(tr("Typeset"), tr("Compile & View PDF (F5)"), QStringLiteral("MoonTypesetBtn"));
+    m_btnTopTypeset->setIconSize(QSize(13, 13));
     connect(m_btnTopTypeset, &QPushButton::clicked, this, [this]() {
         if (QAction *a = getManagedAction("main/tools/quickbuild")) {
             a->trigger();
@@ -14477,7 +14522,8 @@ void Texstudio::setupMoonTopBar()
         }
     });
 
-    m_btnTopStop = makeBtn(QStringLiteral("■"), tr("Stop Compile"), QStringLiteral("MoonTopBtn"));
+    m_btnTopStop = makeBtn(QString(), tr("Stop Compile"), QStringLiteral("MoonTopIconBtn"));
+    m_btnTopStop->setIconSize(QSize(13, 13));
     m_btnTopStop->setEnabled(false);
     connect(m_btnTopStop, &QPushButton::clicked, this, [this]() {
         if (QAction *a = getManagedAction("main/tools/stopcompile")) {
@@ -14486,13 +14532,15 @@ void Texstudio::setupMoonTopBar()
     });
 
     m_btnTopAuto = makeBtn(tr("Auto · 10s"), tr("Continuous Auto Compile (Ctrl+Alt+B)"), QStringLiteral("MoonAutoBtn"), true);
+    m_btnTopAuto->setIconSize(QSize(13, 13));
     connect(m_btnTopAuto, &QPushButton::toggled, this, [this](bool on) {
         if (m_moonSettings.autoCompile != on) {
             toggleAutoCompile(on);
         }
     });
 
-    m_btnTopStatus = makeBtn(tr("● Ready"), tr("Click to toggle Output / Log panel"), QStringLiteral("MoonStatusBtn"));
+    m_btnTopStatus = makeBtn(tr("Ready"), tr("Click to toggle Output / Log panel"), QStringLiteral("MoonStatusBtn"));
+    m_btnTopStatus->setIconSize(QSize(12, 12));
     connect(m_btnTopStatus, &QPushButton::clicked, this, [this]() {
         if (outputView) {
             outputView->toggleViewAction()->trigger();
@@ -14501,6 +14549,7 @@ void Texstudio::setupMoonTopBar()
 
     lay->addWidget(m_btnTopTypeset);
     lay->addWidget(m_btnTopStop);
+    lay->addSpacing(2);
     lay->addWidget(m_btnTopAuto);
     lay->addWidget(m_btnTopStatus);
 
@@ -14510,19 +14559,38 @@ void Texstudio::setupMoonTopBar()
     m_lblTopFile = new QLabel(tr("untitled.tex"), m_moonTopBar);
     m_lblTopFile->setObjectName(QStringLiteral("MoonTopFileLabel"));
 
-    auto *btnPdf = makeBtn(tr("PDF"), tr("View / Sync PDF (F7)"));
-    connect(btnPdf, &QPushButton::clicked, this, [this]() {
+    m_btnTopPdf = makeBtn(tr("PDF"), tr("View / Sync PDF (F7)"));
+    connect(m_btnTopPdf, &QPushButton::clicked, this, [this]() {
         if (QAction *a = getManagedAction("main/tools/view")) {
             a->trigger();
         }
     });
 
-    auto *btnThemes = makeBtn(tr("Themes"), tr("Themes, Opacity & Smooth Cursor (Ctrl+,)"));
-    connect(btnThemes, &QPushButton::clicked, this, &Texstudio::openMoonAppearanceDialog);
+    m_btnTopThemes = makeBtn(tr("Themes"), tr("Themes, Blur, Opacity & Smooth Cursor (Ctrl+,)"));
+    connect(m_btnTopThemes, &QPushButton::clicked, this, &Texstudio::openMoonAppearanceDialog);
 
     lay->addWidget(m_lblTopFile);
-    lay->addWidget(btnPdf);
-    lay->addWidget(btnThemes);
+    lay->addWidget(makeSep());
+    lay->addWidget(m_btnTopPdf);
+    lay->addWidget(m_btnTopThemes);
+}
+
+void Texstudio::refreshMoonTopBarIcons()
+{
+    const MoonTheme t = MoonStyleManager::themeById(m_moonSettings.themeId);
+    const QString muted = t.fgDark;
+    if (m_btnTopSidebar) m_btnTopSidebar->setIcon(MoonStyleManager::makeIcon(QStringLiteral("sidebar"), muted, 15));
+    if (m_btnTopMenu)    m_btnTopMenu->setIcon(MoonStyleManager::makeIcon(QStringLiteral("menu"), muted, 15));
+    if (m_btnTopNew)     m_btnTopNew->setIcon(MoonStyleManager::makeIcon(QStringLiteral("new"), muted, 14));
+    if (m_btnTopOpen)    m_btnTopOpen->setIcon(MoonStyleManager::makeIcon(QStringLiteral("open"), muted, 14));
+    if (m_btnTopSave)    m_btnTopSave->setIcon(MoonStyleManager::makeIcon(QStringLiteral("save"), muted, 14));
+    if (m_btnTopTypeset) m_btnTopTypeset->setIcon(MoonStyleManager::makeIcon(QStringLiteral("play"), QStringLiteral("#ffffff"), 13));
+    if (m_btnTopStop)    m_btnTopStop->setIcon(MoonStyleManager::makeIcon(QStringLiteral("stop"), t.red, 13));
+    if (m_btnTopAuto)    m_btnTopAuto->setIcon(MoonStyleManager::makeIcon(QStringLiteral("auto"), m_moonSettings.autoCompile ? t.green : muted, 13));
+    if (m_btnTopStatus)  m_btnTopStatus->setIcon(MoonStyleManager::makeIcon(QStringLiteral("dot"), buildManager.busyRunningCommands() ? t.yellow : t.green, 12));
+    if (m_btnTopPdf)     m_btnTopPdf->setIcon(MoonStyleManager::makeIcon(QStringLiteral("pdf"), muted, 14));
+    if (m_btnTopThemes)  m_btnTopThemes->setIcon(MoonStyleManager::makeIcon(QStringLiteral("themes"), muted, 14));
+    if (m_btnFilesUp)    m_btnFilesUp->setIcon(MoonStyleManager::makeIcon(QStringLiteral("up"), muted, 13));
 }
 
 void Texstudio::updateMoonTopBarFile()
@@ -14574,11 +14642,13 @@ void Texstudio::setupMoonSidebar()
     m_moonFilesFolderLabel->setObjectName(QStringLiteral("MoonSidebarSubTitle"));
     m_moonFilesFolderLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 
-    auto *upBtn = new QToolButton(filesHdr);
-    upBtn->setText(QStringLiteral("↑"));
-    upBtn->setToolTip(tr("Parent folder"));
-    upBtn->setFixedSize(20, 20);
-    connect(upBtn, &QToolButton::clicked, this, [this]() {
+    m_btnFilesUp = new QToolButton(filesHdr);
+    m_btnFilesUp->setObjectName(QStringLiteral("MoonSidebarBtn"));
+    m_btnFilesUp->setToolTip(tr("Parent folder"));
+    m_btnFilesUp->setCursor(Qt::PointingHandCursor);
+    m_btnFilesUp->setIconSize(QSize(13, 13));
+    m_btnFilesUp->setFixedSize(22, 22);
+    connect(m_btnFilesUp, &QToolButton::clicked, this, [this]() {
         if (!m_moonFilesModel || !m_moonFilesProxy || !m_moonFilesView) return;
         QDir dir(m_moonFilesModel->rootPath());
         if (dir.cdUp()) {
@@ -14594,7 +14664,7 @@ void Texstudio::setupMoonSidebar()
 
     filesHdrLay->addWidget(filesTitle);
     filesHdrLay->addWidget(m_moonFilesFolderLabel, 1);
-    filesHdrLay->addWidget(upBtn);
+    filesHdrLay->addWidget(m_btnFilesUp);
     filesLay->addWidget(filesHdr);
 
     m_moonFilesModel = new QFileSystemModel(this);
@@ -14809,19 +14879,20 @@ void Texstudio::applyMoonSettings(bool applyLayout)
         const QSignalBlocker blocker(m_btnTopAuto);
         m_btnTopAuto->setChecked(m_moonSettings.autoCompile);
         m_btnTopAuto->setText(m_moonSettings.autoCompile
-            ? tr("● Auto · %1s").arg(autoSecs)
+            ? tr("Auto · %1s").arg(autoSecs)
             : tr("Auto · %1s").arg(autoSecs));
     }
+    refreshMoonTopBarIcons();
 
     if (menuBar()) {
         const bool showMenu = !m_moonSettings.minimalUI || !m_moonSettings.hideMenuBar;
-        menuBar()->setVisible(true);
-        menuBar()->setMaximumHeight(showMenu ? QWIDGETSIZE_MAX : 0);
+        menuBar()->setVisible(showMenu);
         if (m_btnTopMenu) {
             const QSignalBlocker blocker(m_btnTopMenu);
             m_btnTopMenu->setChecked(showMenu);
         }
     }
+    syncMenuShortcutsToCentral();
 
     if (applyLayout) {
         if (m_moonTopBar) {

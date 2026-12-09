@@ -779,7 +779,9 @@ protected:
     bool mDisableTOCupdates=false;
 
     void applyMoonSettings(bool applyLayout = false);
+    void syncMenuShortcutsToCentral();
     void setupMoonTopBar();
+    void refreshMoonTopBarIcons();
     void setupMoonSidebar();
     void updateMoonFilesRoot();
     void updateMoonTopBarFile();
@@ -793,10 +795,16 @@ protected:
     QFrame *m_moonTopBar = nullptr;
     QPushButton *m_btnTopSidebar = nullptr;
     QPushButton *m_btnTopMenu = nullptr;
+    QPushButton *m_btnTopNew = nullptr;
+    QPushButton *m_btnTopOpen = nullptr;
+    QPushButton *m_btnTopSave = nullptr;
     QPushButton *m_btnTopTypeset = nullptr;
     QPushButton *m_btnTopStop = nullptr;
     QPushButton *m_btnTopAuto = nullptr;
     QPushButton *m_btnTopStatus = nullptr;
+    QPushButton *m_btnTopPdf = nullptr;
+    QPushButton *m_btnTopThemes = nullptr;
+    QToolButton *m_btnFilesUp = nullptr;
     QLabel *m_lblTopFile = nullptr;
     MiniSplitter *m_outerHSplitter = nullptr;
     QWidget *m_moonSidebar = nullptr;

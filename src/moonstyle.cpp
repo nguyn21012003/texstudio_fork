@@ -11,6 +11,8 @@
 #include <QComboBox>
 #include <QFileSystemModel>
 #include <QFontDatabase>
+#include <QPainter>
+#include <QSvgRenderer>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -252,9 +254,110 @@ QString MoonStyleManager::resolveMonoFontFamily()
     return QStringLiteral("Consolas");
 }
 
+QString MoonStyleManager::resolveUiFontFamily()
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    const QStringList installed = QFontDatabase::families();
+#else
+    const QStringList installed = QFontDatabase().families();
+#endif
+    const QStringList candidates = {
+        QStringLiteral("Segoe UI Variable Text"),
+        QStringLiteral("Segoe UI Variable"),
+        QStringLiteral("Inter"),
+        QStringLiteral("Segoe UI"),
+        QStringLiteral("SF Pro Text"),
+        QStringLiteral("Noto Sans"),
+        QStringLiteral("Ubuntu"),
+    };
+    for (const QString &cand : candidates) {
+        if (installed.contains(cand, Qt::CaseInsensitive)) {
+            return cand;
+        }
+    }
+    return QStringLiteral("Segoe UI");
+}
+
+QIcon MoonStyleManager::makeIcon(const QString &name, const QString &colorHex, int sizePx)
+{
+    QString body;
+    if (name == QLatin1String("sidebar")) {
+        body = QStringLiteral(
+            "<rect x='3' y='3.5' width='18' height='17' rx='2.5'/>"
+            "<line x1='9.2' y1='3.5' x2='9.2' y2='20.5'/>");
+    } else if (name == QLatin1String("menu")) {
+        body = QStringLiteral(
+            "<line x1='4' y1='6.5' x2='20' y2='6.5'/>"
+            "<line x1='4' y1='12' x2='20' y2='12'/>"
+            "<line x1='4' y1='17.5' x2='20' y2='17.5'/>");
+    } else if (name == QLatin1String("new")) {
+        body = QStringLiteral(
+            "<path d='M14 2.5H6.5A2 2 0 0 0 4.5 4.5v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8Z'/>"
+            "<polyline points='14 2.5 14 8 19.5 8'/>"
+            "<line x1='12' y1='12' x2='12' y2='17.5'/>"
+            "<line x1='9.25' y1='14.75' x2='14.75' y2='14.75'/>");
+    } else if (name == QLatin1String("open")) {
+        body = QStringLiteral(
+            "<path d='M3.5 6.5A2 2 0 0 1 5.5 4.5h4.2l1.8 2.2h7a2 2 0 0 1 2 2v8.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z'/>");
+    } else if (name == QLatin1String("save")) {
+        body = QStringLiteral(
+            "<path d='M5 3.5h11.5L20 7v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19V5A1.5 1.5 0 0 1 5 3.5Z'/>"
+            "<path d='M8 3.5v4.5h7V3.5'/>"
+            "<rect x='7.5' y='13' width='9' height='7.5' rx='1'/>");
+    } else if (name == QLatin1String("play")) {
+        body = QStringLiteral(
+            "<polygon points='7,4.8 19.2,12 7,19.2' fill='%1' stroke='%1' stroke-width='1.5' stroke-linejoin='round'/>").arg(colorHex);
+    } else if (name == QLatin1String("stop")) {
+        body = QStringLiteral(
+            "<rect x='6' y='6' width='12' height='12' rx='2.2' fill='%1' stroke='none'/>").arg(colorHex);
+    } else if (name == QLatin1String("auto")) {
+        body = QStringLiteral(
+            "<polygon points='13 2.8 4.8 13.4 11.6 13.4 10.6 21.2 19.2 10.6 12.4 10.6 13 2.8'/>");
+    } else if (name == QLatin1String("pdf")) {
+        body = QStringLiteral(
+            "<rect x='3.5' y='3.5' width='17' height='17' rx='2.5'/>"
+            "<line x1='12' y1='3.5' x2='12' y2='20.5'/>"
+            "<line x1='15' y1='8.5' x2='18' y2='8.5'/>"
+            "<line x1='15' y1='12' x2='18' y2='12'/>"
+            "<line x1='15' y1='15.5' x2='17.2' y2='15.5'/>");
+    } else if (name == QLatin1String("themes")) {
+        body = QStringLiteral(
+            "<circle cx='12' cy='12' r='8.5'/>"
+            "<path d='M12 3.5a8.5 8.5 0 0 1 0 17Z' fill='%1' stroke='none' opacity='0.85'/>").arg(colorHex);
+    } else if (name == QLatin1String("up")) {
+        body = QStringLiteral(
+            "<polyline points='7 11 12 6 17 11'/>"
+            "<line x1='12' y1='6.5' x2='12' y2='18'/>");
+    } else if (name == QLatin1String("dot")) {
+        body = QStringLiteral(
+            "<circle cx='12' cy='12' r='4.2' fill='%1' stroke='none'/>").arg(colorHex);
+    }
+
+    const QByteArray svg = QStringLiteral(
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' "
+        "stroke='%1' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'>%2</svg>")
+        .arg(colorHex, body)
+        .toUtf8();
+
+    const int dpr = 2;
+    QPixmap pm(sizePx * dpr, sizePx * dpr);
+    pm.setDevicePixelRatio(dpr);
+    pm.fill(Qt::transparent);
+
+    QSvgRenderer renderer(svg);
+    QPainter painter(&pm);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    renderer.render(&painter, QRectF(0, 0, sizePx, sizePx));
+    painter.end();
+
+    return QIcon(pm);
+}
+
 QString MoonStyleManager::buildStyleSheet(const MoonTheme &t, const QString &monoFont,
                                           int blurMode, int glassOpacity)
 {
+    const QString uiFont = resolveUiFontFamily();
     auto surfaceColor = [&](const QString &hex, int alphaScalePct = 100) -> QString {
         if (blurMode <= 0) return hex;
         const QColor c(hex);
@@ -283,6 +386,7 @@ QMainWindow::separator {
 }
 QWidget {
     color: %FG%;
+    font-family: "%UI_FONT%", "Segoe UI", sans-serif;
 }
 QAbstractScrollArea {
     border: none;
@@ -292,26 +396,61 @@ QFrame#MoonTopBar {
     border: none;
     border-bottom: 1px solid %BORDER%;
 }
+QFrame#MoonTopSep {
+    background-color: %BORDER%;
+    max-width: 1px;
+    min-width: 1px;
+    margin: 6px 3px;
+}
 QPushButton#MoonTopBtn, QToolButton#MoonTopBtn {
     background-color: transparent;
     color: %FG_DARK%;
     border: 1px solid transparent;
     border-radius: 6px;
-    padding: 4px 9px;
+    padding: 3px 9px;
+    min-height: 22px;
+    max-height: 26px;
+    font-family: "%UI_FONT%", "Segoe UI", sans-serif;
     font-size: 12px;
     font-weight: 500;
 }
-QPushButton#MoonTopBtn:hover, QToolButton#MoonTopBtn:hover {
+QPushButton#MoonTopIconBtn, QToolButton#MoonTopIconBtn {
+    background-color: transparent;
+    color: %FG_DARK%;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 0px;
+    min-width: 28px;
+    max-width: 28px;
+    min-height: 26px;
+    max-height: 26px;
+}
+QToolButton#MoonSidebarBtn {
+    background-color: transparent;
+    color: %FG_DARK%;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    padding: 0px;
+}
+QToolButton#MoonSidebarBtn:hover {
     background-color: %BG_HIGHLIGHT%;
     border: 1px solid %HC_BORDER%;
     color: %FG%;
 }
-QPushButton#MoonTopBtn:checked, QToolButton#MoonTopBtn:checked {
+QPushButton#MoonTopBtn:hover, QToolButton#MoonTopBtn:hover,
+QPushButton#MoonTopIconBtn:hover, QToolButton#MoonTopIconBtn:hover {
+    background-color: %BG_HIGHLIGHT%;
+    border: 1px solid %HC_BORDER%;
+    color: %FG%;
+}
+QPushButton#MoonTopBtn:checked, QToolButton#MoonTopBtn:checked,
+QPushButton#MoonTopIconBtn:checked, QToolButton#MoonTopIconBtn:checked {
     background-color: %BG_VISUAL%;
     border: 1px solid %HC_BORDER%;
     color: %FG%;
 }
-QPushButton#MoonTopBtn:disabled, QToolButton#MoonTopBtn:disabled {
+QPushButton#MoonTopBtn:disabled, QToolButton#MoonTopBtn:disabled,
+QPushButton#MoonTopIconBtn:disabled, QToolButton#MoonTopIconBtn:disabled {
     color: %COMMENT%;
     background-color: transparent;
 }
@@ -319,10 +458,13 @@ QPushButton#MoonTypesetBtn {
     background-color: %BG_SEARCH%;
     color: #ffffff;
     border: 1px solid %BLUE%;
-    border-radius: 7px;
-    padding: 4px 14px;
+    border-radius: 6px;
+    padding: 3px 13px;
+    min-height: 22px;
+    max-height: 26px;
+    font-family: "%UI_FONT%", "Segoe UI", sans-serif;
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 600;
 }
 QPushButton#MoonTypesetBtn:hover {
     background-color: %BLUE%;
@@ -332,10 +474,13 @@ QPushButton#MoonAutoBtn {
     background-color: %BG_CARD%;
     color: %FG_DARK%;
     border: 1px solid %BORDER%;
-    border-radius: 7px;
-    padding: 4px 10px;
-    font-size: 11px;
-    font-weight: 600;
+    border-radius: 6px;
+    padding: 3px 10px;
+    min-height: 22px;
+    max-height: 26px;
+    font-family: "%UI_FONT%", "Segoe UI", sans-serif;
+    font-size: 11.5px;
+    font-weight: 500;
 }
 QPushButton#MoonAutoBtn:hover {
     background-color: %BG_HIGHLIGHT%;
@@ -352,8 +497,11 @@ QPushButton#MoonStatusBtn {
     border: 1px solid transparent;
     border-radius: 6px;
     padding: 3px 8px;
-    font-size: 11px;
-    font-weight: 600;
+    min-height: 22px;
+    max-height: 26px;
+    font-family: "%UI_FONT%", "Segoe UI", sans-serif;
+    font-size: 11.5px;
+    font-weight: 500;
 }
 QPushButton#MoonStatusBtn:hover {
     background-color: %BG_HIGHLIGHT%;
@@ -362,7 +510,7 @@ QPushButton#MoonStatusBtn:hover {
 QLabel#MoonTopFileLabel {
     color: %COMMENT%;
     font-family: "%MONO%", "Consolas", monospace;
-    font-size: 11px;
+    font-size: 11.5px;
     padding: 0 6px;
     background: transparent;
     border: none;
@@ -676,6 +824,7 @@ QToolTip {
     qss.replace("%CYAN%", t.cyan);
     qss.replace("%GREEN%", t.green);
     qss.replace("%HC_BORDER%", t.highContrast ? t.border : QStringLiteral("transparent"));
+    qss.replace("%UI_FONT%", uiFont);
     qss.replace("%MONO%", monoFont);
     return qss;
 }

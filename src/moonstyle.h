@@ -65,6 +65,8 @@ public:
     static const QList<MoonTheme> &themes();
     static MoonTheme themeById(const QString &id);
     static QString resolveMonoFontFamily();
+    static QString resolveUiFontFamily();
+    static QIcon makeIcon(const QString &name, const QString &colorHex, int sizePx = 15);
     static QString buildStyleSheet(const MoonTheme &t, const QString &monoFont,
                                    int blurMode = 0, int glassOpacity = 100);
     static void applyThemeToFormatScheme(QFormatScheme *scheme, const MoonTheme &t);
