@@ -727,8 +727,11 @@ void Texstudio::setupDockWidgets()
         m_toggleDocksAction->setCheckable(true);
         m_toggleDocksAction->setIcon(getRealIcon("sidebar"));
         m_toggleDocksAction->setText(tr("Side Panel"));
+        m_toggleDocksAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_B));
+        m_toggleDocksAction->setShortcutContext(Qt::WindowShortcut);
         m_toggleDocksAction->setChecked(configManager.getOption("GUI/sidePanel/visible", true).toBool());
         connect(m_toggleDocksAction, &QAction::toggled,this, &Texstudio::toggleDocks);
+        addAction(m_toggleDocksAction);
     }else{
         m_toggleDocksAction->setIcon(getRealIcon("sidebar"));
     }
@@ -12998,11 +13001,7 @@ void Texstudio::toggleDocks(bool visible)
     QList<QDockWidget*>tobeRaised;
     QStringList collectDocksToBeRaised;
     foreach(QDockWidget* dw,lst){
-#if QT_VERSION >= 0x060900
-        if(dw->dockLocation()!=Qt::LeftDockWidgetArea) continue;
-#else
-        if(dw->objectName()!="aiChatDockWidget") continue;
-#endif
+        if(dockWidgetArea(dw)!=Qt::LeftDockWidgetArea) continue;
         if(hiddenDocks.contains(dw->objectName())){
             dw->setVisible(false);
         }else{
@@ -14399,6 +14398,17 @@ void Texstudio::collapseSubitems()
     UtilsUi::setSubtreeExpanded(item, false);
 }
 
+void Texstudio::paintEvent(QPaintEvent *e)
+{
+    if (m_moonSettings.blurMode > 0) {
+        QPainter p(this);
+        p.setCompositionMode(QPainter::CompositionMode_Source);
+        p.fillRect(e->rect(), Qt::transparent);
+        return;
+    }
+    QMainWindow::paintEvent(e);
+}
+
 void Texstudio::setupMoonTopBar()
 {
     m_moonTopBar = new QFrame(this);
@@ -14432,7 +14442,10 @@ void Texstudio::setupMoonTopBar()
     m_btnTopMenu = makeBtn(QStringLiteral("≡"), tr("Show / Hide Classic Menu Bar"), QStringLiteral("MoonTopBtn"), true);
     connect(m_btnTopMenu, &QPushButton::toggled, this, [this](bool on) {
         m_moonSettings.hideMenuBar = !on;
-        if (menuBar()) menuBar()->setVisible(on);
+        if (menuBar()) {
+            menuBar()->setVisible(true);
+            menuBar()->setMaximumHeight(on ? QWIDGETSIZE_MAX : 0);
+        }
         m_moonSettings.save(configManager.getSettings());
     });
 
@@ -14802,7 +14815,8 @@ void Texstudio::applyMoonSettings(bool applyLayout)
 
     if (menuBar()) {
         const bool showMenu = !m_moonSettings.minimalUI || !m_moonSettings.hideMenuBar;
-        menuBar()->setVisible(showMenu);
+        menuBar()->setVisible(true);
+        menuBar()->setMaximumHeight(showMenu ? QWIDGETSIZE_MAX : 0);
         if (m_btnTopMenu) {
             const QSignalBlocker blocker(m_btnTopMenu);
             m_btnTopMenu->setChecked(showMenu);

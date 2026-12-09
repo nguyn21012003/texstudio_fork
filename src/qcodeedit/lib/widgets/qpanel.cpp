@@ -23,6 +23,7 @@
 */
 
 #include "qeditor.h"
+#include "qdocument.h"
 #include "qcodeedit.h"
 #include "qpanellayout.h"
 
@@ -64,7 +65,7 @@ static int _panels = 0;
 QPanel::QPanel(QWidget *p)
  : QWidget(p), m_defaultVisibility(true), m_shownOnce(false)
 {
-	setAutoFillBackground(true);
+	setAutoFillBackground(QEditor::backgroundAlpha() == 255);
 	QEditor *e = qobject_cast<QEditor*>(p);
 	
 	if ( e )
@@ -291,7 +292,18 @@ void QPanel::paintEvent(QPaintEvent *e)
 	e->accept();
 	
 	QPainter p(this);
-	
+	if ( QEditor::backgroundAlpha() < 255 )
+	{
+		QColor bg = m_editor->document()->getBackground();
+		if ( !bg.isValid() )
+			bg = palette().color(QPalette::Window);
+		bg.setAlpha(QEditor::backgroundAlpha());
+		p.save();
+		p.setCompositionMode(QPainter::CompositionMode_Source);
+		p.fillRect(e->rect(), bg);
+		p.restore();
+	}
+
 	if ( !paint(&p, m_editor) )
 		QWidget::paintEvent(e);
 }

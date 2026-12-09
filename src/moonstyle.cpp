@@ -264,6 +264,7 @@ QString MoonStyleManager::buildStyleSheet(const MoonTheme &t, const QString &mon
 
     const QString bgSurface = surfaceColor(t.bg, 100);
     const QString bgDarkSurface = surfaceColor(t.bgDark, 92);
+    const QString gutterBg = (blurMode > 0) ? QStringLiteral("transparent") : t.bg;
     const QString winBg = (blurMode > 0) ? QStringLiteral("transparent") : t.bg;
 
     QString qss = QStringLiteral(R"(
@@ -647,7 +648,7 @@ QToolTip {
     padding: 5px 8px;
 }
 #lineNumberPanel, #foldPanel, #lineMarkPanel {
-    background-color: %BG_SURF%;
+    background-color: %GUTTER_BG%;
     color: %COMMENT%;
     border: none;
 }
@@ -658,6 +659,7 @@ QToolTip {
 }
 )");
     qss.replace("%WIN_BG%", winBg);
+    qss.replace("%GUTTER_BG%", gutterBg);
     qss.replace("%BG_SURF%", bgSurface);
     qss.replace("%BG_DARK_SURF%", bgDarkSurface);
     qss.replace("%BG_DARK%", t.bgDark);

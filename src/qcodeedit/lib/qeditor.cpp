@@ -330,7 +330,14 @@ void QEditor::setBackgroundAlpha(int alpha)
 		ed->setAttribute(Qt::WA_NoSystemBackground, translucent);
 		ed->viewport()->setAttribute(Qt::WA_NoSystemBackground, translucent);
 		ed->viewport()->setAutoFillBackground(!translucent);
+		for (QWidget *child : ed->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly)) {
+			if (child && child != ed->viewport()) {
+				child->setAutoFillBackground(!translucent);
+				child->update();
+			}
+		}
 		ed->viewport()->update();
+		ed->update();
 	}
 }
 
