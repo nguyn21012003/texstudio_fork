@@ -57,6 +57,7 @@
 #include <QSysInfo>
 #endif
 
+#include <QElapsedTimer>
 #include <QGestureEvent>
 #include <QPinchGesture>
 
@@ -272,6 +273,57 @@ QReliableFileWatch* QEditor::watcher()
 ////////////////////////////////////////////////////////////////////////
 
 int QEditor::m_defaultFlags = QEditor::MouseWheelZoom | QEditor::AutoIndent | QEditor::AdjustIndent | QEditor::AutoCloseChars | QEditor::ShowPlaceholders;
+bool QEditor::s_smoothCursorEnabled = true;
+QColor QEditor::s_smoothCaretColor = QColor(QStringLiteral("#86e1fc"));
+
+bool QEditor::isSmoothCursorEnabled()
+{
+	return s_smoothCursorEnabled;
+}
+
+void QEditor::setSmoothCursorEnabled(bool enabled)
+{
+	s_smoothCursorEnabled = enabled;
+	for (QEditor *ed : m_editors) {
+		if (!ed) continue;
+		ed->m_smoothCaretInit = false;
+		if (!enabled) {
+			ed->m_smoothCaretTimer.stop();
+		} else if (ed->hasFocus()) {
+			ed->m_smoothCaretIdle.restart();
+			ed->m_smoothCaretTimer.start(16, ed);
+		}
+		ed->viewport()->update();
+	}
+}
+
+QColor QEditor::smoothCaretColor()
+{
+	return s_smoothCaretColor;
+}
+
+void QEditor::setSmoothCaretColor(const QColor& color)
+{
+	if (color.isValid()) {
+		s_smoothCaretColor = color;
+		for (QEditor *ed : m_editors) {
+			if (ed) ed->viewport()->update();
+		}
+	}
+}
+
+QRectF QEditor::computeSmoothCaretDocRect() const
+{
+	if (!m_doc || !m_cursor.isValid()) return QRectF();
+	QDocumentLine line = m_cursor.line();
+	if (line.isNull()) return QRectF();
+	const int col = qBound(0, m_cursor.columnNumber(), line.length());
+	const QPointF off = line.cursorToDocumentOffset(col);
+	const qreal x = off.x();
+	const qreal y = m_doc->y(m_cursor.lineNumber()) + off.y();
+	const qreal h = qMax<qreal>(12.0, m_doc->getLineSpacing());
+	return QRectF(x, y, 2.2, h);
+}
 
 /*!
 	\return The default flags set to every QEditor upon construction
@@ -512,6 +564,9 @@ void QEditor::init(bool actions,QDocument *doc)
 	m_hoverCount=-2;
     preEditSet=false;
     m_preEditFormat=0;
+	m_smoothCaretInit = false;
+	m_smoothCaretAlpha = 1.0;
+	m_smoothCaretIdle.start();
 
 	if ( m_defaultBinding )
 	{
@@ -3282,7 +3337,8 @@ void QEditor::paintEvent(QPaintEvent */*e*/)
         ctx.cursors << m.handle();
     }
 	ctx.fillCursorRect = true;
-	ctx.blinkingCursor = flag(CursorOn);
+	const bool useSmoothCaret = s_smoothCursorEnabled && hasFocus() && m_cursor.isValid() && !m_cursor.hasSelection();
+	ctx.blinkingCursor = useSmoothCaret ? false : flag(CursorOn);
 
 	if ( m_cursor.hasSelection() )
 	{
@@ -3339,6 +3395,42 @@ void QEditor::paintEvent(QPaintEvent */*e*/)
 	p.save();
 	m_doc->draw(&p, ctx);
 	p.restore();
+
+	if ( useSmoothCaret )
+	{
+		QRectF target = computeSmoothCaretDocRect();
+		if ( !target.isNull() )
+		{
+			const bool targetChanged = !m_smoothCaretInit
+				|| qAbs(target.x() - m_smoothCaretTarget.x()) > 0.25
+				|| qAbs(target.y() - m_smoothCaretTarget.y()) > 0.25;
+			m_smoothCaretTarget = target;
+			if ( !m_smoothCaretInit )
+			{
+				m_smoothCaretCur = target;
+				m_smoothCaretInit = true;
+			}
+			else if ( targetChanged )
+			{
+				m_smoothCaretIdle.restart();
+				m_smoothCaretAlpha = 1.0;
+				if ( !m_smoothCaretTimer.isActive() )
+					m_smoothCaretTimer.start(16, this);
+			}
+			if ( m_smoothCaretAlpha > 0.02 )
+			{
+				QColor c = s_smoothCaretColor;
+				c.setAlpha(qBound(0, static_cast<int>(255.0 * m_smoothCaretAlpha), 255));
+				p.save();
+				p.setRenderHint(QPainter::Antialiasing, true);
+				p.setPen(Qt::NoPen);
+				p.setBrush(c);
+				QRectF drawRect(m_smoothCaretCur.x(), m_smoothCaretCur.y() + 1.0, 2.2, qMax<qreal>(6.0, m_smoothCaretCur.height() - 2.0));
+				p.drawRoundedRect(drawRect, 1.1, 1.1);
+				p.restore();
+			}
+		}
+	}
         //qDebug("drawn %d ms",tm.elapsed());
 
 	//TODO: Customizable appearance
@@ -3362,6 +3454,51 @@ void QEditor::paintEvent(QPaintEvent */*e*/)
 void QEditor::timerEvent(QTimerEvent *e)
 {
 	int id = e->timerId();
+
+	if ( id == m_smoothCaretTimer.timerId() )
+	{
+		if ( !s_smoothCursorEnabled || !hasFocus() || !m_cursor.isValid() )
+		{
+			m_smoothCaretTimer.stop();
+			return;
+		}
+		if ( !m_smoothCaretInit )
+		{
+			m_smoothCaretTarget = computeSmoothCaretDocRect();
+			m_smoothCaretCur = m_smoothCaretTarget;
+			m_smoothCaretInit = true;
+		}
+		const qreal dx = m_smoothCaretTarget.x() - m_smoothCaretCur.x();
+		const qreal dy = m_smoothCaretTarget.y() - m_smoothCaretCur.y();
+		const qreal dh = m_smoothCaretTarget.height() - m_smoothCaretCur.height();
+		if ( qAbs(dx) >= 0.35 || qAbs(dy) >= 0.35 || qAbs(dh) >= 0.35 )
+		{
+			const qreal ease = 0.36;
+			m_smoothCaretCur = QRectF(
+				m_smoothCaretCur.x() + dx * ease,
+				m_smoothCaretCur.y() + dy * ease,
+				2.2,
+				m_smoothCaretCur.height() + dh * ease
+			);
+			m_smoothCaretAlpha = 1.0;
+		}
+		else
+		{
+			m_smoothCaretCur = m_smoothCaretTarget;
+			const qreal idleSec = m_smoothCaretIdle.elapsed() / 1000.0;
+			if ( idleSec < 0.55 )
+			{
+				m_smoothCaretAlpha = 1.0;
+			}
+			else
+			{
+				const qreal phase = (idleSec - 0.55) * M_PI * 1.9;
+				m_smoothCaretAlpha = 0.5 * (1.0 + qCos(phase));
+			}
+		}
+		viewport()->update();
+		return;
+	}
 
 	if ( id == m_blink.timerId() )
     {
@@ -4435,6 +4572,12 @@ void QEditor::focusInEvent(QFocusEvent *e)
 	if (QApplication::cursorFlashTime() > 0) {
 		m_blink.start(QApplication::cursorFlashTime() / 2, this);
 	}
+	if (s_smoothCursorEnabled) {
+		m_smoothCaretInit = false;
+		m_smoothCaretAlpha = 1.0;
+		m_smoothCaretIdle.restart();
+		m_smoothCaretTimer.start(16, this);
+	}
 	//ensureCursorVisible();
 	emit focusReceived();
 
@@ -4448,6 +4591,7 @@ void QEditor::focusOutEvent(QFocusEvent *e)
 {
 	setFlag(CursorOn, false);
 	m_blink.stop();
+	m_smoothCaretTimer.stop();
     repaintCursor();
 
 	QAbstractScrollArea::focusOutEvent(e);

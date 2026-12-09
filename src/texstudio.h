@@ -52,6 +52,7 @@
 #include "git.h"
 #include "gitwidget.h"
 #include "help.h"
+#include "moonstyle.h"
 
 #include <QProgressDialog>
 #include <QFileSystemModel>
@@ -699,6 +700,11 @@ private slots:
 	void readinAllPackageNames();
     void packageListReadCompleted(std::set<QString> packages);
 
+	void openMoonAppearanceDialog();
+	void toggleAutoCompile(bool enabled);
+	void onEditorTextChangedForAutoCompile();
+	void onAutoCompileTimeout();
+
 protected:
 	void dragEnterEvent(QDragEnterEvent *event);
 	void dropEvent(QDropEvent *event);
@@ -770,6 +776,12 @@ protected:
 
     QString mOverloadProgram=QString();
     bool mDisableTOCupdates=false;
+
+    void applyMoonSettings(bool applyLayout = false);
+    MoonSettings m_moonSettings;
+    QTimer m_autoCompileTimer;
+    bool m_pendingAutoCompile = false;
+    QAction *m_autoCompileAction = nullptr;
 
 public:
     Q_PROPERTY(QString clipboard READ clipboardText WRITE setClipboardText)

@@ -1029,42 +1029,50 @@ void CompletionListModel::filterList(const QString &word, int mostUsed, bool fet
 	int cnt = 0;
 	QString sortWord = makeSortWord(word);
     if(mostUsed==2){
-        //fuzzy search
-        // proof of concept
-        // generate regexp
-        //QTime tm;
-        //tm.start();
-#if (QT_VERSION>=QT_VERSION_CHECK(5,14,0))
-        QStringList chars=word.split("",Qt::SkipEmptyParts);
-#else
-        QStringList chars=word.split("",QString::SkipEmptyParts);
-#endif
-        if(chars.value(0)==QChar('\\')){
-            chars.takeFirst();
+        // Upgraded case-insensitive fuzzy search with regex-safe escaping & boundary scoring
+        QString cleanQuery = word;
+        if (cleanQuery.startsWith(QChar('\\'))) {
+            cleanQuery.remove(0, 1);
         }
-        QString regExpression=chars.join(".*");
-
-        QRegularExpression rx(regExpression);
+        QStringList escapedChars;
+        escapedChars.reserve(cleanQuery.length());
+        for (int i = 0; i < cleanQuery.length(); ++i) {
+            escapedChars.append(QRegularExpression::escape(cleanQuery.mid(i, 1)));
+        }
+        const QString regExpression = escapedChars.join(QStringLiteral(".*"));
+        QRegularExpression rx(regExpression, QRegularExpression::CaseInsensitiveOption);
 
         words=QtConcurrent::blockingFiltered(baselist,[rx,this](const CompletionWord &item){
             return item.sortWord.contains(rx) && (item.environmentRestriction.isEmpty() || item.environmentRestriction==m_filter);
         });
 
-        QtConcurrent::blockingMap(words,[word](CompletionWord &item){
-            int score=0;
-            int l=0;
-            int lastMatch=-2;
-            for(int i=0;i<item.sortWord.length();i++){
-                if(l>=word.length())
-                    break;
-                if(item.sortWord.at(i)==word.at(l)){
-                    if(lastMatch+1==i)
-                        score+=20;
-                    score-=i; // later position are degraded
-                    lastMatch=i;
+        const QString qLower = cleanQuery.toLower();
+        QtConcurrent::blockingMap(words,[qLower](CompletionWord &item){
+            const QString target = item.sortWord.toLower();
+            QString targetNoSlash = target;
+            if (targetNoSlash.startsWith(QChar('\\'))) {
+                targetNoSlash.remove(0, 1);
+            }
+            int score = 0;
+            if (!qLower.isEmpty()) {
+                if (targetNoSlash == qLower) score += 200;
+                else if (targetNoSlash.startsWith(qLower)) score += 110;
+                else if (targetNoSlash.contains(qLower)) score += 55;
+            }
+            int l = 0;
+            int lastMatch = -2;
+            for (int i = 0; i < targetNoSlash.length() && l < qLower.length(); ++i) {
+                if (targetNoSlash.at(i) == qLower.at(l)) {
+                    if (lastMatch + 1 == i) score += 22;
+                    if (i == 0 || targetNoSlash.at(i - 1) == QChar('_') || targetNoSlash.at(i - 1) == QChar('-') || targetNoSlash.at(i - 1) == QChar('{')) {
+                        score += 16;
+                    }
+                    score -= i;
+                    lastMatch = i;
                     l++;
                 }
             }
+            score -= targetNoSlash.length();
             if (item.word.contains('@')) {
                 if(item.word.contains("@@")){ // special treatment for command-names containing @
                     QString ln = item.lines[0];
@@ -1077,16 +1085,13 @@ void CompletionListModel::filterList(const QString &word, int mostUsed, bool fet
                     item=CompletionWord(ln);
                 }
             }
-            // reduce score for atypical or unused
             if(item.index){
-                // don't upvote reference commands
-                score+=item.usageCount<=0 ? 10*item.usageCount : 10;
+                score += item.usageCount <= 0 ? 10 * item.usageCount : 10;
             }
-            item.score=score;
+            item.score = score;
         });
 
         std::stable_sort(words.begin(),words.end(),cwLessThan);
-        //qDebug()<<tm.elapsed();
     }else{
         // normal sorting
         if (!fetchMore) {

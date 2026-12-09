@@ -18,6 +18,7 @@
 
 #include "mostQtHeaders.h"
 
+#include <QElapsedTimer>
 #include "qce-config.h"
 
 /*!
@@ -355,6 +356,11 @@ class QCE_EXPORT QEditor : public QAbstractScrollArea
 
 		static int defaultFlags();
 		static void setDefaultFlags(int f);
+
+		static bool isSmoothCursorEnabled();
+		static void setSmoothCursorEnabled(bool enabled);
+		static QColor smoothCaretColor();
+		static void setSmoothCaretColor(const QColor& color);
 				
 		static QEditorInputBindingInterface* registeredInputBinding(const QString& n);
 		static QString defaultInputBindingId();
@@ -764,6 +770,16 @@ public slots:
 		static constexpr qreal s_zoomStepsPerDoubling = 3.0;
 
 		QPropertyAnimation *m_scrollAnimation;
+
+		QRectF computeSmoothCaretDocRect() const;
+		QRectF m_smoothCaretCur;
+		QRectF m_smoothCaretTarget;
+		bool m_smoothCaretInit;
+		qreal m_smoothCaretAlpha;
+		QElapsedTimer m_smoothCaretIdle;
+		QBasicTimer m_smoothCaretTimer;
+		static bool s_smoothCursorEnabled;
+		static QColor s_smoothCaretColor;
 };
 
 Q_DECLARE_OPERATORS_FOR_FLAGS(QEditor::State)

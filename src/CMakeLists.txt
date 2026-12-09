@@ -67,6 +67,7 @@ set(HEADER_FILES ${HEADER_FILES}
     ${CMAKE_CURRENT_SOURCE_DIR}/manhattanstyle.h
     ${CMAKE_CURRENT_SOURCE_DIR}/mathassistant.h
     ${CMAKE_CURRENT_SOURCE_DIR}/minisplitter.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/moonstyle.h
     ${CMAKE_CURRENT_SOURCE_DIR}/modifiedQObject.h
     ${CMAKE_CURRENT_SOURCE_DIR}/mostQtHeaders.h
     ${CMAKE_CURRENT_SOURCE_DIR}/pdfsplittool.h
@@ -177,6 +178,7 @@ set(SOURCE_FILES ${SOURCE_FILES}
     ${CMAKE_CURRENT_SOURCE_DIR}/manhattanstyle.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/mathassistant.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/minisplitter.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/moonstyle.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/pdfsplittool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/qmetautils.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/quickbeamerdialog.cpp

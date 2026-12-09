@@ -1,0 +1,843 @@
+#include "moonstyle.h"
+
+#include "qformat.h"
+#include "qformatscheme.h"
+#include "qdocument.h"
+#include "qeditor.h"
+#include "widgets/qlinenumberpanel.h"
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QFontDatabase>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QMainWindow>
+#include <QMouseEvent>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QSettings>
+#include <QSlider>
+#include <QTabWidget>
+#include <QVBoxLayout>
+
+// ---------------------------------------------------------------------------
+// Settings persistence
+// ---------------------------------------------------------------------------
+void MoonSettings::load(QSettings *settings)
+{
+    if (!settings) return;
+    themeId = settings->value(QStringLiteral("MoonStyle/Theme"), QStringLiteral("tokyonight_moon")).toString();
+    smoothCursor = settings->value(QStringLiteral("MoonStyle/SmoothCursor"), true).toBool();
+    lineNumberMode = qBound(0, settings->value(QStringLiteral("MoonStyle/LineNumberMode"), 0).toInt(), 2);
+    opacity = qBound(50, settings->value(QStringLiteral("MoonStyle/Opacity"), 100).toInt(), 100);
+    autoCompile = settings->value(QStringLiteral("MoonStyle/AutoCompile"), false).toBool();
+    autoCompileDelayMs = qBound(1000, settings->value(QStringLiteral("MoonStyle/AutoCompileDelayMs"), 10000).toInt(), 30000);
+    autoOpenLogOnError = settings->value(QStringLiteral("MoonStyle/AutoOpenLogOnError"), false).toBool();
+    minimalUI = settings->value(QStringLiteral("MoonStyle/MinimalUI"), true).toBool();
+}
+
+void MoonSettings::save(QSettings *settings) const
+{
+    if (!settings) return;
+    settings->setValue(QStringLiteral("MoonStyle/Theme"), themeId);
+    settings->setValue(QStringLiteral("MoonStyle/SmoothCursor"), smoothCursor);
+    settings->setValue(QStringLiteral("MoonStyle/LineNumberMode"), lineNumberMode);
+    settings->setValue(QStringLiteral("MoonStyle/Opacity"), opacity);
+    settings->setValue(QStringLiteral("MoonStyle/AutoCompile"), autoCompile);
+    settings->setValue(QStringLiteral("MoonStyle/AutoCompileDelayMs"), autoCompileDelayMs);
+    settings->setValue(QStringLiteral("MoonStyle/AutoOpenLogOnError"), autoOpenLogOnError);
+    settings->setValue(QStringLiteral("MoonStyle/MinimalUI"), minimalUI);
+}
+
+// ---------------------------------------------------------------------------
+// 13 Curated Themes (Official Palettes)
+// ---------------------------------------------------------------------------
+const QList<MoonTheme> &MoonStyleManager::themes()
+{
+    static const QList<MoonTheme> list = {
+        {
+            "tokyonight_moon", "Tokyo Night — Moon", false,
+            "#1e2030", "#222436", "#26293e", "#2f334d", "#2d3f76", "#3e68d7", "#3b4261",
+            "#c8d3f5", "#828bb8", "#636da6",
+            "#82aaff", "#86e1fc", "#4fd6be", "#c3e88d", "#ffc777", "#ff966c", "#c099ff", "#ff757f"
+        },
+        {
+            "tokyonight_night", "Tokyo Night — Night", false,
+            "#16161e", "#1a1b26", "#1f2335", "#292e42", "#283457", "#3d59a1", "#2f3549",
+            "#c0caf5", "#a9b1d6", "#565f89",
+            "#7aa2f7", "#7dcfff", "#1abc9c", "#9ece6a", "#e0af68", "#ff9e64", "#bb9af7", "#f7768e"
+        },
+        {
+            "tokyonight_storm", "Tokyo Night — Storm", false,
+            "#1f2335", "#24283b", "#292e42", "#343b58", "#2e3c64", "#3d59a1", "#3b4261",
+            "#c0caf5", "#a9b1d6", "#565f89",
+            "#7aa2f7", "#7dcfff", "#1abc9c", "#9ece6a", "#e0af68", "#ff9e64", "#bb9af7", "#f7768e"
+        },
+        {
+            "catppuccin_mocha", "Catppuccin — Mocha", false,
+            "#181825", "#1e1e2e", "#252538", "#313244", "#45475a", "#585b70", "#313244",
+            "#cdd6f4", "#a6adc8", "#6c7086",
+            "#89b4fa", "#89dceb", "#94e2d5", "#a6e3a1", "#f9e2af", "#fab387", "#cba6f7", "#f38ba8"
+        },
+        {
+            "catppuccin_macchiato", "Catppuccin — Macchiato", false,
+            "#1e2030", "#24273a", "#2b2f45", "#363a4f", "#494d64", "#5b6078", "#363a4f",
+            "#cad3f5", "#a5adcb", "#6e738d",
+            "#8aadf4", "#91d7e3", "#8bd5ca", "#a6da95", "#eed49f", "#f5a97f", "#c6a0f6", "#ed8796"
+        },
+        {
+            "catppuccin_latte", "Catppuccin — Latte (Light)", true,
+            "#e6e9ef", "#eff1f5", "#e6e9ef", "#dce0e8", "#bcc0cc", "#1e66f5", "#ccd0da",
+            "#4c4f69", "#6c6f85", "#8c8fa1",
+            "#1e66f5", "#04a5e5", "#179299", "#40a02b", "#df8e1d", "#fe640b", "#8839ef", "#d20f39"
+        },
+        {
+            "dracula", "Dracula", false,
+            "#21222c", "#282a36", "#2e303e", "#383b4d", "#44475a", "#6272a4", "#44475a",
+            "#f8f8f2", "#bd93f9", "#6272a4",
+            "#8be9fd", "#8be9fd", "#50fa7b", "#50fa7b", "#f1fa8c", "#ffb86c", "#ff79c6", "#ff5555"
+        },
+        {
+            "nord", "Nord", false,
+            "#272c36", "#2e3440", "#353c4a", "#3b4252", "#434c5e", "#5e81ac", "#434c5e",
+            "#eceff4", "#d8dee9", "#616e88",
+            "#81a1c1", "#88c0d0", "#8fbcbb", "#a3be8c", "#ebcb8b", "#d08770", "#b48ead", "#bf616a"
+        },
+        {
+            "gruvbox_dark", "Gruvbox — Dark", false,
+            "#1d2021", "#282828", "#32302f", "#3c3836", "#504945", "#458588", "#504945",
+            "#ebdbb2", "#d5c4a1", "#928374",
+            "#83a598", "#8ec07c", "#8ec07c", "#b8bb26", "#fabd2f", "#fe8019", "#d3869b", "#fb4934"
+        },
+        {
+            "onedark_pro", "One Dark Pro", false,
+            "#21252b", "#282c34", "#2c313c", "#323842", "#3e4451", "#3b6ea8", "#3e4451",
+            "#abb2bf", "#828997", "#5c6370",
+            "#61afef", "#56b6c2", "#56b6c2", "#98c379", "#e5c07b", "#d19a66", "#c678dd", "#e06c75"
+        },
+        {
+            "kanagawa_wave", "Kanagawa — Wave", false,
+            "#16161d", "#1f1f28", "#262632", "#2a2a37", "#2d4f67", "#2d4f67", "#363646",
+            "#dcd7ba", "#c8c093", "#727169",
+            "#7e9cd8", "#7fb4ca", "#6a9589", "#98bb6c", "#e6c384", "#ffa066", "#957fb8", "#e82424"
+        },
+        {
+            "rose_pine_moon", "Rosé Pine — Moon", false,
+            "#1f1d2e", "#232136", "#2a273f", "#393552", "#44415a", "#3e8fb0", "#393552",
+            "#e0def4", "#908caa", "#6e6a86",
+            "#3e8fb0", "#9ccfd8", "#9ccfd8", "#a3be8c", "#f6c177", "#ea9a97", "#c4a7e7", "#eb6f92"
+        },
+        {
+            "everforest_dark", "Everforest — Dark", false,
+            "#232a2e", "#2d353b", "#343f44", "#3d484d", "#475258", "#425047", "#475258",
+            "#d3c6aa", "#9da9a0", "#7a8478",
+            "#7fbbb3", "#83c092", "#83c092", "#a7c080", "#dbbc7f", "#e69875", "#d699b6", "#e67e80"
+        },
+    };
+    return list;
+}
+
+MoonTheme MoonStyleManager::themeById(const QString &id)
+{
+    for (const MoonTheme &t : themes()) {
+        if (t.id == id) return t;
+    }
+    return themes().first();
+}
+
+QString MoonStyleManager::resolveMonoFontFamily()
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    const QStringList installed = QFontDatabase::families();
+#else
+    const QStringList installed = QFontDatabase().families();
+#endif
+    const QStringList candidates = {
+        QStringLiteral("VictorMono NF"),
+        QStringLiteral("VictorMono Nerd Font"),
+        QStringLiteral("VictorMono NFM"),
+        QStringLiteral("Cascadia Mono"),
+        QStringLiteral("Consolas"),
+    };
+    for (const QString &cand : candidates) {
+        if (installed.contains(cand, Qt::CaseInsensitive)) {
+            return cand;
+        }
+    }
+    return QStringLiteral("Consolas");
+}
+
+QString MoonStyleManager::buildStyleSheet(const MoonTheme &t, const QString &monoFont)
+{
+    QString qss = QStringLiteral(R"(
+QMainWindow, QDialog {
+    background-color: %BG%;
+    color: %FG%;
+}
+QWidget {
+    color: %FG%;
+}
+QMenuBar {
+    background-color: %BG_DARK%;
+    color: %FG_DARK%;
+    border-bottom: 1px solid %BORDER%;
+    padding: 2px 6px;
+}
+QMenuBar::item {
+    background: transparent;
+    padding: 4px 10px;
+    border-radius: 5px;
+}
+QMenuBar::item:selected {
+    background-color: %BG_HIGHLIGHT%;
+    color: %FG%;
+}
+QMenu {
+    background-color: %BG_DARK%;
+    color: %FG%;
+    border: 1px solid %BORDER%;
+    border-radius: 8px;
+    padding: 4px;
+}
+QMenu::item {
+    padding: 6px 24px 6px 12px;
+    border-radius: 5px;
+}
+QMenu::item:selected {
+    background-color: %BG_VISUAL%;
+    color: %CYAN%;
+}
+QMenu::separator {
+    height: 1px;
+    background: %BORDER%;
+    margin: 4px 8px;
+}
+QToolBar {
+    background-color: %BG_DARK%;
+    border: none;
+    border-bottom: 1px solid %BORDER%;
+    spacing: 4px;
+    padding: 4px 8px;
+}
+QToolButton {
+    background-color: transparent;
+    color: %FG_DARK%;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    padding: 4px 8px;
+    font-weight: 600;
+}
+QToolButton:hover {
+    background-color: %BG_HIGHLIGHT%;
+    color: %FG%;
+}
+QToolButton:checked {
+    background-color: %BG_VISUAL%;
+    border: 1px solid %GREEN%;
+    color: %GREEN%;
+}
+QStatusBar {
+    background-color: %BG_DARK%;
+    color: %FG_DARK%;
+    border-top: 1px solid %BORDER%;
+}
+QTabWidget::pane {
+    border: none;
+    border-top: 1px solid %BORDER%;
+    background-color: %BG%;
+}
+QTabBar {
+    background-color: %BG_DARK%;
+}
+QTabBar::tab {
+    background-color: %BG_DARK%;
+    color: %FG_DARK%;
+    border: none;
+    border-right: 1px solid %BORDER%;
+    padding: 6px 14px;
+    font-family: "%MONO%", "Consolas", monospace;
+    font-size: 12px;
+}
+QTabBar::tab:hover {
+    background-color: %BG_HIGHLIGHT%;
+    color: %FG%;
+}
+QTabBar::tab:selected {
+    background-color: %BG%;
+    color: %CYAN%;
+    border-top: 2px solid %BLUE%;
+    font-weight: 700;
+}
+QSplitter::handle {
+    background-color: %BORDER%;
+    width: 1px;
+    height: 1px;
+}
+QDockWidget {
+    background-color: %BG_DARK%;
+    color: %FG%;
+    titlebar-close-icon: none;
+}
+QDockWidget::title {
+    background-color: %BG_DARK%;
+    color: %FG_DARK%;
+    padding: 6px 10px;
+    border-bottom: 1px solid %BORDER%;
+    font-weight: 700;
+}
+QTreeView, QListView, QListWidget, QTableView, QTableWidget {
+    background-color: %BG_DARK%;
+    alternate-background-color: %BG%;
+    color: %FG%;
+    border: 1px solid %BORDER%;
+    selection-background-color: %BG_VISUAL%;
+    selection-color: %CYAN%;
+    outline: none;
+}
+QLineEdit, QComboBox, QSpinBox {
+    background-color: %BG_CARD%;
+    color: %FG%;
+    border: 1px solid %BORDER%;
+    border-radius: 7px;
+    padding: 5px 8px;
+}
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus {
+    border: 1px solid %BLUE%;
+}
+QComboBox QAbstractItemView {
+    background-color: %BG_DARK%;
+    color: %FG%;
+    border: 1px solid %BORDER%;
+    selection-background-color: %BG_VISUAL%;
+}
+QPushButton {
+    background-color: %BG_CARD%;
+    color: %FG%;
+    border: 1px solid %BORDER%;
+    border-radius: 7px;
+    padding: 6px 12px;
+    font-weight: 600;
+}
+QPushButton:hover {
+    background-color: %BG_HIGHLIGHT%;
+    border-color: %BLUE%;
+}
+QPushButton#MoonPrimaryBtn {
+    background-color: %BG_SEARCH%;
+    border: 1px solid %BLUE%;
+    color: #ffffff;
+    font-weight: 700;
+}
+QFrame#MoonSettingCard {
+    background-color: %BG_DARK%;
+    border: 1px solid %BORDER%;
+    border-radius: 10px;
+}
+QCheckBox {
+    spacing: 8px;
+    color: %FG%;
+}
+QSlider::groove:horizontal {
+    height: 6px;
+    background: %BG_HIGHLIGHT%;
+    border-radius: 3px;
+}
+QSlider::sub-page:horizontal {
+    background: %BLUE%;
+    border-radius: 3px;
+}
+QSlider::handle:horizontal {
+    background: %CYAN%;
+    border: 2px solid %BG_DARK%;
+    width: 14px;
+    height: 14px;
+    margin: -5px 0;
+    border-radius: 8px;
+}
+QScrollBar:vertical {
+    background: transparent;
+    width: 9px;
+    margin: 2px;
+}
+QScrollBar::handle:vertical {
+    background: %BORDER%;
+    border-radius: 4px;
+    min-height: 26px;
+}
+QScrollBar::handle:vertical:hover {
+    background: %COMMENT%;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0px;
+}
+QScrollBar:horizontal {
+    background: transparent;
+    height: 9px;
+    margin: 2px;
+}
+QScrollBar::handle:horizontal {
+    background: %BORDER%;
+    border-radius: 4px;
+    min-width: 26px;
+}
+QScrollBar::handle:horizontal:hover {
+    background: %COMMENT%;
+}
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+    width: 0px;
+}
+QToolTip {
+    background-color: %BG_DARK%;
+    color: %FG%;
+    border: 1px solid %BLUE%;
+    border-radius: 6px;
+    padding: 5px 8px;
+}
+#lineNumberPanel, #foldPanel, #lineMarkPanel, #statusPanel {
+    background-color: %BG_DARK%;
+    color: %COMMENT%;
+}
+)");
+    qss.replace("%BG_DARK%", t.bgDark);
+    qss.replace("%BG%", t.bg);
+    qss.replace("%BG_CARD%", t.bgCard);
+    qss.replace("%BG_HIGHLIGHT%", t.bgHighlight);
+    qss.replace("%BG_VISUAL%", t.bgVisual);
+    qss.replace("%BG_SEARCH%", t.bgSearch);
+    qss.replace("%BORDER%", t.border);
+    qss.replace("%FG%", t.fg);
+    qss.replace("%FG_DARK%", t.fgDark);
+    qss.replace("%COMMENT%", t.comment);
+    qss.replace("%BLUE%", t.blue);
+    qss.replace("%CYAN%", t.cyan);
+    qss.replace("%GREEN%", t.green);
+    qss.replace("%MONO%", monoFont);
+    return qss;
+}
+
+void MoonStyleManager::applyThemeToFormatScheme(QFormatScheme *scheme, const MoonTheme &t)
+{
+    if (!scheme) return;
+
+    auto setFg = [&](const char *id, const QString &hex, bool bold = false, bool italic = false) {
+        QString key = QString::fromLatin1(id);
+        if (!scheme->exists(key)) return;
+        QFormat f = scheme->format(key);
+        f.foreground = QColor(hex);
+        f.weight = bold ? QFont::Bold : QFont::Normal;
+        f.italic = italic;
+        scheme->setFormat(key, f);
+    };
+    auto setBg = [&](const char *id, const QString &hex, int alpha = 255) {
+        QString key = QString::fromLatin1(id);
+        if (!scheme->exists(key)) return;
+        QFormat f = scheme->format(key);
+        QColor c(hex);
+        c.setAlpha(alpha);
+        f.background = c;
+        scheme->setFormat(key, f);
+    };
+
+    // Base editor background & normal text
+    if (scheme->exists(QStringLiteral("background"))) {
+        QFormat bg = scheme->format(QStringLiteral("background"));
+        bg.background = QColor(t.bg);
+        bg.foreground = QColor(t.fg);
+        bg.linescolor = QColor(t.border);
+        scheme->setFormat(QStringLiteral("background"), bg);
+    }
+    if (scheme->exists(QStringLiteral("normal"))) {
+        QFormat norm = scheme->format(QStringLiteral("normal"));
+        norm.foreground = QColor(t.fg);
+        norm.background = QColor(t.bg);
+        scheme->setFormat(QStringLiteral("normal"), norm);
+    }
+    setFg("text", t.fg);
+    setBg("current", t.bgHighlight);
+    setBg("selection", t.bgVisual);
+    setBg("search", t.bgSearch, 140);
+    setBg("braceMatch", t.bgVisual);
+
+    setFg("comment", t.comment, false, true);
+    setFg("magicComment", t.cyan, false, true);
+    setFg("commentTodo", t.yellow, true, false);
+    setFg("keyword", t.blue, false, false);
+    setFg("extra-keyword", t.magenta, true, false);
+    setFg("structure", t.magenta, true, false);
+    setFg("environment", t.green, true, false);
+    setFg("math-delimiter", t.teal, false, false);
+    setFg("math-keyword", t.teal, false, false);
+    setFg("math-text", t.teal, false, false);
+    setFg("align-ampersand", t.yellow, true, false);
+    setFg("numbers", t.orange, false, false);
+    setFg("verbatim", t.green, false, false);
+    setFg("escapeseq", t.cyan, false, false);
+    setFg("link", t.cyan, false, false);
+    setFg("referencePresent", t.green, false, false);
+    setFg("citationPresent", t.green, false, false);
+    setFg("packagePresent", t.green, false, false);
+
+    setBg("line:error", t.red, 55);
+    setBg("line:warning", t.yellow, 45);
+    setBg("line:badbox", t.blue, 40);
+    setBg("latexSyntaxMistake", t.red, 60);
+}
+
+void MoonStyleManager::applyAll(QMainWindow *win, QFormatScheme *scheme, const MoonSettings &settings)
+{
+    const MoonTheme t = themeById(settings.themeId);
+    const QString mono = resolveMonoFontFamily();
+
+    if (qApp) {
+        qApp->setStyleSheet(buildStyleSheet(t, mono));
+        QPalette pal = qApp->palette();
+        pal.setColor(QPalette::Window, QColor(t.bg));
+        pal.setColor(QPalette::WindowText, QColor(t.fg));
+        pal.setColor(QPalette::Base, QColor(t.bg));
+        pal.setColor(QPalette::AlternateBase, QColor(t.bgDark));
+        pal.setColor(QPalette::Text, QColor(t.fg));
+        pal.setColor(QPalette::Button, QColor(t.bgCard));
+        pal.setColor(QPalette::ButtonText, QColor(t.fg));
+        pal.setColor(QPalette::Highlight, QColor(t.bgVisual));
+        pal.setColor(QPalette::HighlightedText, QColor(t.fg));
+        pal.setColor(QPalette::ToolTipBase, QColor(t.bgDark));
+        pal.setColor(QPalette::ToolTipText, QColor(t.fg));
+        qApp->setPalette(pal);
+    }
+
+    applyThemeToFormatScheme(scheme, t);
+
+    QEditor::setSmoothCursorEnabled(settings.smoothCursor);
+    QEditor::setSmoothCaretColor(QColor(t.cyan));
+    QLineNumberPanel::setLineNumberMode(settings.lineNumberMode);
+
+    for (QEditor *ed : QEditor::editors()) {
+        if (!ed) continue;
+        if (ed->document()) {
+            ed->document()->markFormatCacheDirty();
+            ed->document()->markViewDirty();
+        }
+        ed->viewport()->update();
+        ed->update();
+    }
+
+    if (win) {
+        win->setWindowOpacity(qBound(50, settings.opacity, 100) / 100.0);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Visual Theme Preview Card
+// ---------------------------------------------------------------------------
+MoonThemeCard::MoonThemeCard(const MoonTheme &theme, bool selected, QWidget *parent)
+    : QFrame(parent), m_theme(theme)
+{
+    setCursor(Qt::PointingHandCursor);
+    setFixedHeight(112);
+
+    auto *lay = new QVBoxLayout(this);
+    lay->setContentsMargins(10, 8, 10, 8);
+    lay->setSpacing(5);
+
+    auto *hdr = new QHBoxLayout();
+    auto *nameLbl = new QLabel(theme.name, this);
+    nameLbl->setStyleSheet(QStringLiteral("color: %1; font-weight: 700; font-size: 12px; background: transparent; border: none;")
+                           .arg(theme.fg));
+    m_checkLabel = new QLabel(selected ? QStringLiteral("✓") : QString(), this);
+    m_checkLabel->setStyleSheet(QStringLiteral("color: %1; font-weight: 800; font-size: 13px; background: transparent; border: none;")
+                                .arg(theme.green));
+    hdr->addWidget(nameLbl);
+    hdr->addStretch();
+    hdr->addWidget(m_checkLabel);
+    lay->addLayout(hdr);
+
+    const QString mono = MoonStyleManager::resolveMonoFontFamily();
+    auto *code = new QLabel(
+        QStringLiteral(
+            "<span style='color:%1;font-weight:700;'>\\section</span>"
+            "<span style='color:%2;'>{</span><span style='color:%3;'>Intro</span><span style='color:%2;'>}</span> "
+            "<span style='color:%4;'>$e^{i\\pi}+1=0$</span><br>"
+            "<span style='color:%5;'>\\textbf</span>"
+            "<span style='color:%2;'>{</span><span style='color:%3;'>TeXstudio</span><span style='color:%2;'>}</span> "
+            "<span style='color:%6;font-style:italic;'>% preview</span>")
+            .arg(theme.magenta, theme.yellow, theme.fg, theme.teal, theme.blue, theme.comment),
+        this);
+    code->setStyleSheet(
+        QStringLiteral("background-color: %1; border: 1px solid %2; border-radius: 6px; padding: 5px 7px; font-family: '%3', Consolas, monospace; font-size: 10px;")
+            .arg(theme.bgDark, theme.border, mono));
+    lay->addWidget(code);
+
+    auto *dots = new QHBoxLayout();
+    dots->setSpacing(5);
+    const QStringList swatchColors = {theme.blue, theme.cyan, theme.teal, theme.green, theme.yellow, theme.magenta, theme.red};
+    for (const QString &hex : swatchColors) {
+        auto *dot = new QLabel(this);
+        dot->setFixedSize(11, 11);
+        dot->setStyleSheet(QStringLiteral("background-color: %1; border-radius: 5px; border: none;").arg(hex));
+        dots->addWidget(dot);
+    }
+    dots->addStretch();
+    lay->addLayout(dots);
+
+    setSelected(selected);
+}
+
+void MoonThemeCard::setSelected(bool selected)
+{
+    m_checkLabel->setText(selected ? QStringLiteral("✓") : QString());
+    const QString borderCol = selected ? m_theme.blue : m_theme.border;
+    const QString bw = selected ? QStringLiteral("2px") : QStringLiteral("1px");
+    setStyleSheet(QStringLiteral("MoonThemeCard { background-color: %1; border: %2 solid %3; border-radius: 10px; }")
+                      .arg(m_theme.bg, bw, borderCol));
+}
+
+void MoonThemeCard::mousePressEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton) {
+        emit clicked(m_theme.id);
+    }
+    QFrame::mousePressEvent(event);
+}
+
+// ---------------------------------------------------------------------------
+// MoonAppearanceDialog (Themes Gallery + Smooth Cursor + Relative Lines + Opacity)
+// ---------------------------------------------------------------------------
+MoonAppearanceDialog::MoonAppearanceDialog(QMainWindow *parentWin, QFormatScheme *scheme,
+                                           const MoonSettings &current, QWidget *parent)
+    : QDialog(parent), m_parentWin(parentWin), m_scheme(scheme), m_original(current), m_working(current)
+{
+    setWindowTitle(tr("MoonStyle — Themes, Editor & Opacity"));
+    resize(840, 580);
+
+    auto *lay = new QVBoxLayout(this);
+    lay->setContentsMargins(14, 14, 14, 14);
+    lay->setSpacing(10);
+
+    m_tabs = new QTabWidget(this);
+    m_tabs->addTab(buildThemesTab(), tr("Themes (%1)").arg(MoonStyleManager::themes().size()));
+    m_tabs->addTab(buildEditorTab(), tr("Editor & Minimal UI"));
+    lay->addWidget(m_tabs, 1);
+
+    auto *btns = new QHBoxLayout();
+    auto *btnReset = new QPushButton(tr("Reset Defaults"), this);
+    auto *btnCancel = new QPushButton(tr("Cancel"), this);
+    auto *btnSave = new QPushButton(tr("Save & Apply"), this);
+    btnSave->setObjectName(QStringLiteral("MoonPrimaryBtn"));
+
+    connect(btnReset, &QPushButton::clicked, this, &MoonAppearanceDialog::onResetCurrentTab);
+    connect(btnCancel, &QPushButton::clicked, this, &MoonAppearanceDialog::onCancel);
+    connect(btnSave, &QPushButton::clicked, this, &MoonAppearanceDialog::onSave);
+
+    btns->addWidget(btnReset);
+    btns->addStretch();
+    btns->addWidget(btnCancel);
+    btns->addWidget(btnSave);
+    lay->addLayout(btns);
+}
+
+QWidget *MoonAppearanceDialog::buildThemesTab()
+{
+    auto *tab = new QWidget(this);
+    auto *tlay = new QVBoxLayout(tab);
+    tlay->setContentsMargins(12, 12, 12, 12);
+    tlay->setSpacing(8);
+
+    auto *hint = new QLabel(tr("Click any theme card to preview live across TeXstudio:"), tab);
+    tlay->addWidget(hint);
+
+    auto *scroll = new QScrollArea(tab);
+    scroll->setWidgetResizable(true);
+    auto *host = new QWidget(scroll);
+    auto *grid = new QGridLayout(host);
+    grid->setContentsMargins(6, 6, 6, 6);
+    grid->setSpacing(10);
+
+    const auto &all = MoonStyleManager::themes();
+    const int cols = 3;
+    for (int i = 0; i < all.size(); ++i) {
+        const MoonTheme &th = all.at(i);
+        auto *card = new MoonThemeCard(th, th.id == m_working.themeId, host);
+        connect(card, &MoonThemeCard::clicked, this, &MoonAppearanceDialog::onThemeClicked);
+        grid->addWidget(card, i / cols, i % cols);
+        m_cards.insert(th.id, card);
+    }
+
+    scroll->setWidget(host);
+    tlay->addWidget(scroll, 1);
+    return tab;
+}
+
+QWidget *MoonAppearanceDialog::buildEditorTab()
+{
+    auto *tab = new QWidget(this);
+    auto *tlay = new QVBoxLayout(tab);
+    tlay->setContentsMargins(16, 16, 16, 16);
+    tlay->setSpacing(12);
+
+    // Card 1: Minimal UI & Smooth Cursor
+    auto *c1 = new QFrame(tab);
+    c1->setObjectName(QStringLiteral("MoonSettingCard"));
+    auto *c1Lay = new QVBoxLayout(c1);
+    c1Lay->setContentsMargins(14, 12, 14, 12);
+    c1Lay->setSpacing(8);
+
+    m_chkMinimalUI = new QCheckBox(tr("Minimalist Clean UI (hide cluttered toolbars & side panels)"), c1);
+    m_chkMinimalUI->setChecked(m_working.minimalUI);
+    connect(m_chkMinimalUI, &QCheckBox::toggled, this, [this](bool on) {
+        m_working.minimalUI = on;
+        emit liveSettingsChanged(m_working);
+    });
+    c1Lay->addWidget(m_chkMinimalUI);
+
+    m_chkSmoothCursor = new QCheckBox(tr("VS Code-style Smooth Cursor (60fps gliding caret + smooth blink)"), c1);
+    m_chkSmoothCursor->setChecked(m_working.smoothCursor);
+    connect(m_chkSmoothCursor, &QCheckBox::toggled, this, [this](bool on) {
+        m_working.smoothCursor = on;
+        emit liveSettingsChanged(m_working);
+    });
+    c1Lay->addWidget(m_chkSmoothCursor);
+
+    m_chkAutoOpenLog = new QCheckBox(tr("Auto-open Log panel on compile error (OFF by default)"), c1);
+    m_chkAutoOpenLog->setChecked(m_working.autoOpenLogOnError);
+    connect(m_chkAutoOpenLog, &QCheckBox::toggled, this, [this](bool on) {
+        m_working.autoOpenLogOnError = on;
+        emit liveSettingsChanged(m_working);
+    });
+    c1Lay->addWidget(m_chkAutoOpenLog);
+
+    tlay->addWidget(c1);
+
+    // Card 2: Line Number Mode
+    auto *c2 = new QFrame(tab);
+    c2->setObjectName(QStringLiteral("MoonSettingCard"));
+    auto *c2Lay = new QVBoxLayout(c2);
+    c2Lay->setContentsMargins(14, 12, 14, 12);
+    c2Lay->setSpacing(6);
+    auto *lnTitle = new QLabel(tr("Line Number Mode"), c2);
+    lnTitle->setStyleSheet(QStringLiteral("font-weight: 700;"));
+    c2Lay->addWidget(lnTitle);
+
+    m_cmbLineNumbers = new QComboBox(c2);
+    m_cmbLineNumbers->addItem(tr("Absolute (1, 2, 3...)"), 0);
+    m_cmbLineNumbers->addItem(tr("Hybrid — Neovim style (current line + relative distance)"), 1);
+    m_cmbLineNumbers->addItem(tr("Relative (2, 1, 0, 1, 2)"), 2);
+    m_cmbLineNumbers->setCurrentIndex(qBound(0, m_working.lineNumberMode, 2));
+    connect(m_cmbLineNumbers, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
+        m_working.lineNumberMode = qBound(0, idx, 2);
+        emit liveSettingsChanged(m_working);
+    });
+    c2Lay->addWidget(m_cmbLineNumbers);
+    tlay->addWidget(c2);
+
+    // Card 3: Window Opacity %
+    auto *c3 = new QFrame(tab);
+    c3->setObjectName(QStringLiteral("MoonSettingCard"));
+    auto *c3Lay = new QVBoxLayout(c3);
+    c3Lay->setContentsMargins(14, 12, 14, 12);
+    c3Lay->setSpacing(6);
+
+    auto *oHdr = new QHBoxLayout();
+    auto *oTitle = new QLabel(tr("Window Transparency / Opacity"), c3);
+    oTitle->setStyleSheet(QStringLiteral("font-weight: 700;"));
+    m_lblOpacity = new QLabel(QStringLiteral("%1%").arg(m_working.opacity), c3);
+    m_lblOpacity->setStyleSheet(QStringLiteral("font-weight: 700;"));
+    oHdr->addWidget(oTitle);
+    oHdr->addStretch();
+    oHdr->addWidget(m_lblOpacity);
+    c3Lay->addLayout(oHdr);
+
+    m_sliderOpacity = new QSlider(Qt::Horizontal, c3);
+    m_sliderOpacity->setRange(50, 100);
+    m_sliderOpacity->setValue(m_working.opacity);
+    connect(m_sliderOpacity, &QSlider::valueChanged, this, &MoonAppearanceDialog::onOpacityChanged);
+    c3Lay->addWidget(m_sliderOpacity);
+    tlay->addWidget(c3);
+
+    // Card 4: Auto Compile Delay (1s..30s, default 10s)
+    auto *c4 = new QFrame(tab);
+    c4->setObjectName(QStringLiteral("MoonSettingCard"));
+    auto *c4Lay = new QVBoxLayout(c4);
+    c4Lay->setContentsMargins(14, 12, 14, 12);
+    c4Lay->setSpacing(6);
+
+    auto *dHdr = new QHBoxLayout();
+    auto *dTitle = new QLabel(tr("Auto Compile Delay after pausing typing"), c4);
+    dTitle->setStyleSheet(QStringLiteral("font-weight: 700;"));
+    m_lblDelay = new QLabel(QStringLiteral("%1s").arg(m_working.autoCompileDelayMs / 1000), c4);
+    m_lblDelay->setStyleSheet(QStringLiteral("font-weight: 700;"));
+    dHdr->addWidget(dTitle);
+    dHdr->addStretch();
+    dHdr->addWidget(m_lblDelay);
+    c4Lay->addLayout(dHdr);
+
+    m_sliderDelay = new QSlider(Qt::Horizontal, c4);
+    m_sliderDelay->setRange(1, 30);
+    m_sliderDelay->setValue(qBound(1, m_working.autoCompileDelayMs / 1000, 30));
+    connect(m_sliderDelay, &QSlider::valueChanged, this, &MoonAppearanceDialog::onDelayChanged);
+    c4Lay->addWidget(m_sliderDelay);
+    tlay->addWidget(c4);
+
+    tlay->addStretch();
+    return tab;
+}
+
+void MoonAppearanceDialog::onThemeClicked(const QString &themeId)
+{
+    m_working.themeId = themeId;
+    for (auto it = m_cards.cbegin(); it != m_cards.cend(); ++it) {
+        it.value()->setSelected(it.key() == themeId);
+    }
+    MoonStyleManager::applyAll(m_parentWin, m_scheme, m_working);
+    emit liveSettingsChanged(m_working);
+}
+
+void MoonAppearanceDialog::onOpacityChanged(int val)
+{
+    m_working.opacity = val;
+    m_lblOpacity->setText(QStringLiteral("%1%").arg(val));
+    if (m_parentWin) {
+        m_parentWin->setWindowOpacity(val / 100.0);
+    }
+    emit liveSettingsChanged(m_working);
+}
+
+void MoonAppearanceDialog::onDelayChanged(int val)
+{
+    m_working.autoCompileDelayMs = val * 1000;
+    m_lblDelay->setText(QStringLiteral("%1s").arg(val));
+    emit liveSettingsChanged(m_working);
+}
+
+void MoonAppearanceDialog::onResetCurrentTab()
+{
+    if (m_tabs->currentIndex() == 0) {
+        onThemeClicked(QStringLiteral("tokyonight_moon"));
+    } else {
+        m_chkMinimalUI->setChecked(true);
+        m_chkSmoothCursor->setChecked(true);
+        m_chkAutoOpenLog->setChecked(false);
+        m_cmbLineNumbers->setCurrentIndex(0);
+        m_sliderOpacity->setValue(100);
+        m_sliderDelay->setValue(10);
+    }
+}
+
+void MoonAppearanceDialog::onCancel()
+{
+    MoonStyleManager::applyAll(m_parentWin, m_scheme, m_original);
+    reject();
+}
+
+void MoonAppearanceDialog::onSave()
+{
+    m_working.minimalUI = m_chkMinimalUI->isChecked();
+    m_working.smoothCursor = m_chkSmoothCursor->isChecked();
+    m_working.autoOpenLogOnError = m_chkAutoOpenLog->isChecked();
+    m_working.lineNumberMode = m_cmbLineNumbers->currentData().toInt();
+    m_working.opacity = m_sliderOpacity->value();
+    m_working.autoCompileDelayMs = m_sliderDelay->value() * 1000;
+    MoonStyleManager::applyAll(m_parentWin, m_scheme, m_working);
+    accept();
+}

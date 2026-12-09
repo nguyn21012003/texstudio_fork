@@ -40,6 +40,9 @@ class QCE_EXPORT QLineNumberPanel : public QPanel
 		bool isVerboseMode() const;
 		
 		virtual QString type() const;
+
+		static int lineNumberMode();
+		static void setLineNumberMode(int mode);
 		
 	public slots:
 		void setVerboseMode(bool y);
@@ -51,6 +54,8 @@ class QCE_EXPORT QLineNumberPanel : public QPanel
 		virtual bool paint(QPainter *p, QEditor *e);
 		
 		bool m_verbose;
+		static int s_lineNumberMode;
+		static QList<QLineNumberPanel*> s_panels;
 };
 
 #endif // _QLINE_NUMBER_PANEL_H_

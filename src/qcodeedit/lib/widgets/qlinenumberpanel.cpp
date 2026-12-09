@@ -41,6 +41,22 @@
 
 QCE_AUTO_REGISTER(QLineNumberPanel)
 
+int QLineNumberPanel::s_lineNumberMode = 0;
+QList<QLineNumberPanel*> QLineNumberPanel::s_panels;
+
+int QLineNumberPanel::lineNumberMode()
+{
+	return s_lineNumberMode;
+}
+
+void QLineNumberPanel::setLineNumberMode(int mode)
+{
+	s_lineNumberMode = qBound(0, mode, 2);
+	for (QLineNumberPanel *panel : s_panels) {
+		if (panel) panel->update();
+	}
+}
+
 /*!
 	\brief Constructor
 */
@@ -49,6 +65,7 @@ QLineNumberPanel::QLineNumberPanel(QWidget *p)
 {
 	setFixedWidth(20);
 	setObjectName("lineNumberPanel");
+	s_panels.append(this);
 }
 
 /*!
@@ -56,7 +73,7 @@ QLineNumberPanel::QLineNumberPanel(QWidget *p)
 */
 QLineNumberPanel::~QLineNumberPanel()
 {
-
+	s_panels.removeAll(this);
 }
 
 /*!
@@ -190,12 +207,17 @@ bool QLineNumberPanel::paint(QPainter *p, QEditor *e)
 
 		bool draw = true;
 
-		if ( !m_verbose )
+		if ( s_lineNumberMode == 0 && !m_verbose )
 		{
 			draw = !((n + 1) % 10) || !n || !line.marks().empty();
 		}
 
-		txt = QString::number(n + 1);
+		if ( s_lineNumberMode == 1 )
+			txt = (n == cursorLine) ? QString::number(n + 1) : QString::number(qAbs(n - cursorLine));
+		else if ( s_lineNumberMode == 2 )
+			txt = QString::number(qAbs(n - cursorLine));
+		else
+			txt = QString::number(n + 1);
 
 		if ( n == cursorLine )
 		{

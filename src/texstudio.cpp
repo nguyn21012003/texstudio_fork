@@ -384,6 +384,11 @@ Texstudio::Texstudio(QWidget *parent, Qt::WindowFlags flags, QSplashScreen *spla
 	updateMasterDocumentCaption();
 	setStatusMessageProcess(QString(" %1 ").arg(tr("Ready")));
 
+	m_autoCompileTimer.setSingleShot(true);
+	connect(&m_autoCompileTimer, &QTimer::timeout, this, &Texstudio::onAutoCompileTimeout);
+	m_moonSettings.load(configManager.getSettings());
+	applyMoonSettings(true);
+
 	if (tobefullscreen) {
 		showFullScreen();
 		restoreState(stateFullScreen, 1);
@@ -826,7 +831,7 @@ void Texstudio::setupDockWidgets()
         outputView = new OutputViewWidget(this, configManager.terminalConfig);
         outputView->setObjectName("OutputView");
         centralVSplitter->addWidget(outputView);
-        outputView->toggleViewAction()->setChecked(configManager.getOption("GUI/outputView/visible", true).toBool());
+        outputView->toggleViewAction()->setChecked(configManager.getOption("GUI/outputView/visible", false).toBool());
         centralVSplitter->setStretchFactor(1, 0);
         centralVSplitter->restoreState(configManager.getOption("centralVSplitterState").toByteArray());
 
@@ -1255,6 +1260,10 @@ void Texstudio::setupMenus()
     newManagedAction(menu, "stopcompile", stopAction)->setEnabled(false);
     connect(&buildManager,SIGNAL(buildRunning(bool)),this,SLOT(setBuildButtonsDisabled(bool)));
 	newManagedAction(menu, "view", tr("&View"), SLOT(commandFromAction()), Qt::Key_F7, "viewer")->setData(BuildManager::CMD_VIEW);
+	m_autoCompileAction = newManagedAction(menu, "autocompile", tr("Auto Compile (10s)"), nullptr, QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_B), "compile");
+	m_autoCompileAction->setCheckable(true);
+	m_autoCompileAction->setChecked(m_moonSettings.autoCompile);
+	connectUnique(m_autoCompileAction, SIGNAL(toggled(bool)), this, SLOT(toggleAutoCompile(bool)));
 	newManagedAction(menu, "bibtex", tr("&Bibliography"), SLOT(commandFromAction()), Qt::Key_F8)->setData(BuildManager::CMD_BIBLIOGRAPHY);
 	newManagedAction(menu, "glossary", tr("&Glossary"), SLOT(commandFromAction()), Qt::Key_F9)->setData(BuildManager::CMD_GLOSSARY);
 	newManagedAction(menu, "index", tr("&Index"), SLOT(commandFromAction()))->setData(BuildManager::CMD_INDEX);
@@ -1527,6 +1536,7 @@ void Texstudio::setupMenus()
 	//---options---
 	menu = newManagedMenu("main/options", tr("&Options"));
 	newManagedAction(menu, "config", tr("&Configure TeXstudio..."), SLOT(generalOptions()), 0, "configure")->setMenuRole(QAction::PreferencesRole);
+	newManagedAction(menu, "moonappearance", tr("Themes && Appearance..."), SLOT(openMoonAppearanceDialog()), QKeySequence(Qt::CTRL | Qt::Key_Comma), "configure");
 
 	menu->addSeparator();
 	newManagedAction(menu, "loadProfile", tr("Load &Profile..."), SLOT(loadProfile()));
@@ -2143,6 +2153,7 @@ void Texstudio::configureNewEditorView(LatexEditorView *edit)
     connect(edit->editor, SIGNAL(requestClose()), &documents, SLOT(requestedClose()));
     connect(edit->editor, SIGNAL(redoAvailable(bool)), this, SLOT(updateUndoRedoStatus()));
     connect(edit->editor->document(), SIGNAL(lineEndingChanged(int)), this, SLOT(newDocumentLineEnding()));
+    connect(edit->editor->document(), SIGNAL(contentsChanged()), this, SLOT(onEditorTextChangedForAutoCompile()));
     connect(edit->editor, SIGNAL(cursorPositionChanged()), this, SLOT(cursorPositionChanged()));
     connect(edit->editor, SIGNAL(cursorHovered()), this, SLOT(cursorHovered()));
     connect(edit->editor, SIGNAL(emitWordDoubleClicked()), this, SLOT(cursorHovered()));
@@ -6980,6 +6991,10 @@ void Texstudio::endRunningCommand(const QString &commandMain, bool latex, bool p
 	if (latex) emit infoAfterTypeset();
 	previewIsAutoCompiling = false;
     setBuildButtonsDisabled(false);
+    if (m_pendingAutoCompile && m_moonSettings.autoCompile) {
+        m_pendingAutoCompile = false;
+        m_autoCompileTimer.start(qMax(1500, m_moonSettings.autoCompileDelayMs));
+    }
 }
 
 void Texstudio::processNotification(const QString &message)
@@ -7937,6 +7952,8 @@ void Texstudio::generalOptions()
 
         // reset collabManager in case command was changed
         if(collabManager) collabManager->resetCollabCommand();
+
+        applyMoonSettings(false);
 
         QApplication::restoreOverrideCursor();
     }
@@ -14309,6 +14326,152 @@ void Texstudio::collapseSubitems()
     }
     if(!item) return;
     UtilsUi::setSubtreeExpanded(item, false);
+}
+
+void Texstudio::applyMoonSettings(bool applyLayout)
+{
+    const MoonTheme theme = MoonStyleManager::themeById(m_moonSettings.themeId);
+    darkMode = !theme.isLight;
+    ignoreSystemPalette = true;
+
+    MoonStyleManager::applyAll(this, m_formats, m_moonSettings);
+    configManager.setOption("Tools/ShowLogInCaseOfCompileError", m_moonSettings.autoOpenLogOnError);
+
+    if (symbolListModel) {
+        symbolListModel->setDarkmode(darkMode);
+    }
+
+    if (m_formats) {
+        QList<QLineMarkType> &marks = QLineMarksInfoCenter::instance()->markTypes();
+        for (int i = 0; i < marks.size(); ++i) {
+            if (m_formats->format("line:" + marks[i].id).background.isValid()) {
+                marks[i].color = m_formats->format("line:" + marks[i].id).background;
+            }
+        }
+    }
+
+    if (editors) {
+        foreach (LatexEditorView *edView, editors->editors()) {
+            if (!edView || !edView->editor) continue;
+            edView->updatePalette(qApp->palette());
+            if (edView->editor->document()) {
+                edView->editor->document()->markFormatCacheDirty();
+            }
+            edView->editor->update();
+        }
+    }
+
+    if (m_autoCompileAction) {
+        const QSignalBlocker blocker(m_autoCompileAction);
+        m_autoCompileAction->setChecked(m_moonSettings.autoCompile);
+        const int secs = qMax(1, m_moonSettings.autoCompileDelayMs / 1000);
+        m_autoCompileAction->setText(m_moonSettings.autoCompile
+            ? tr("Auto Compile: ON (%1s)").arg(secs)
+            : tr("Auto Compile (%1s)").arg(secs));
+    }
+
+    if (applyLayout) {
+        for (int i = 0; i < configManager.managedToolBars.size(); ++i) {
+            const ManagedToolBar &mtb = configManager.managedToolBars[i];
+            if (!mtb.toolbar) continue;
+            if (m_moonSettings.minimalUI) {
+                const bool keepVisible = (mtb.name == QLatin1String("File") || mtb.name == QLatin1String("Tools"));
+                mtb.toolbar->setVisible(keepVisible);
+                if (mtb.name == QLatin1String("Tools")) {
+                    mtb.toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+                }
+            } else {
+                const bool standardVisible = (mtb.name == QLatin1String("File")
+                                           || mtb.name == QLatin1String("Edit")
+                                           || mtb.name == QLatin1String("Tools")
+                                           || mtb.name == QLatin1String("Format")
+                                           || mtb.name == QLatin1String("Math"));
+                mtb.toolbar->setVisible(standardVisible);
+                if (mtb.name == QLatin1String("Tools")) {
+                    mtb.toolbar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+                }
+            }
+        }
+        if (centralToolBar) {
+            centralToolBar->setVisible(!m_moonSettings.minimalUI && configManager.centralVisible);
+        }
+        if (m_moonSettings.minimalUI) {
+            const QList<QDockWidget*> docks = findChildren<QDockWidget*>(QString(), Qt::FindDirectChildrenOnly);
+            for (QDockWidget *dw : docks) {
+                if (dw && dockWidgetArea(dw) == Qt::LeftDockWidgetArea) {
+                    dw->setVisible(false);
+                }
+            }
+            if (m_toggleDocksAction) {
+                const QSignalBlocker blocker(m_toggleDocksAction);
+                m_toggleDocksAction->setChecked(false);
+            }
+        }
+    }
+}
+
+void Texstudio::openMoonAppearanceDialog()
+{
+    const MoonSettings before = m_moonSettings;
+    MoonAppearanceDialog dlg(this, m_formats, m_moonSettings, this);
+    connect(&dlg, &MoonAppearanceDialog::liveSettingsChanged, this, [this](const MoonSettings &preview) {
+        const bool layoutChanged = (m_moonSettings.minimalUI != preview.minimalUI);
+        m_moonSettings = preview;
+        applyMoonSettings(layoutChanged);
+    });
+    if (dlg.exec() == QDialog::Accepted) {
+        const bool layoutChanged = (before.minimalUI != dlg.settings().minimalUI);
+        m_moonSettings = dlg.settings();
+        m_moonSettings.save(configManager.getSettings());
+        applyMoonSettings(layoutChanged);
+    } else {
+        const bool layoutChanged = (m_moonSettings.minimalUI != before.minimalUI);
+        m_moonSettings = before;
+        applyMoonSettings(layoutChanged);
+    }
+}
+
+void Texstudio::toggleAutoCompile(bool enabled)
+{
+    m_moonSettings.autoCompile = enabled;
+    m_moonSettings.save(configManager.getSettings());
+    if (!enabled) {
+        m_autoCompileTimer.stop();
+        m_pendingAutoCompile = false;
+    }
+    applyMoonSettings(false);
+    const int secs = qMax(1, m_moonSettings.autoCompileDelayMs / 1000);
+    setStatusMessageProcess(enabled
+        ? tr(" Auto Compile ON (%1s) ").arg(secs)
+        : tr(" Auto Compile OFF "));
+}
+
+void Texstudio::onEditorTextChangedForAutoCompile()
+{
+    if (!m_moonSettings.autoCompile) return;
+    if (!currentEditorView()) return;
+    if (buildManager.busyRunningCommands()) {
+        m_pendingAutoCompile = true;
+        return;
+    }
+    m_autoCompileTimer.start(qMax(1000, m_moonSettings.autoCompileDelayMs));
+}
+
+void Texstudio::onAutoCompileTimeout()
+{
+    if (!m_moonSettings.autoCompile) return;
+    LatexEditorView *edView = currentEditorView();
+    if (!edView || !edView->editor) return;
+    if (edView->editor->fileName().isEmpty() && documents.getTemporaryCompileFileName().isEmpty()) {
+        return;
+    }
+    if (buildManager.busyRunningCommands()) {
+        m_pendingAutoCompile = true;
+        return;
+    }
+    m_pendingAutoCompile = false;
+    fileSaveAll(false, false);
+    runCommand(BuildManager::CMD_QUICK, QSharedPointer<QString>(), nullptr, false, false);
 }
 
 /*! @} */
