@@ -40,6 +40,7 @@ struct MoonTheme {
 
 struct MoonSettings {
     QString themeId = QStringLiteral("tokyonight_moon");
+    QString uiFontFamily;   // empty = auto (VictorMono NF / VictorMono NFP)
     bool smoothCursor = true;
     int lineNumberMode = 0; // 0 = Absolute, 1 = Hybrid (Neovim), 2 = Relative
     int opacity = 100;      // 50..100 (%) overall window opacity
@@ -65,9 +66,10 @@ public:
     static const QList<MoonTheme> &themes();
     static MoonTheme themeById(const QString &id);
     static QString resolveMonoFontFamily();
-    static QString resolveUiFontFamily();
+    static QString resolveUiFontFamily(const QString &preferred = QString());
     static QIcon makeIcon(const QString &name, const QString &colorHex, int sizePx = 15);
     static QString buildStyleSheet(const MoonTheme &t, const QString &monoFont,
+                                   const QString &uiFont,
                                    int blurMode = 0, int glassOpacity = 100);
     static void applyThemeToFormatScheme(QFormatScheme *scheme, const MoonTheme &t);
     static void applyWindowBackdrop(QMainWindow *win, const MoonSettings &settings);
@@ -141,6 +143,7 @@ private:
     QCheckBox *m_chkHideMenuBar = nullptr;
     QCheckBox *m_chkSmoothCursor = nullptr;
     QCheckBox *m_chkAutoOpenLog = nullptr;
+    QComboBox *m_cmbUiFont = nullptr;
     QComboBox *m_cmbLineNumbers = nullptr;
     QComboBox *m_cmbBlurMode = nullptr;
     QSlider *m_sliderGlassOpacity = nullptr;

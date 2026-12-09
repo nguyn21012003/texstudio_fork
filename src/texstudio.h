@@ -785,6 +785,8 @@ protected:
     void setupMoonSidebar();
     void updateMoonFilesRoot();
     void updateMoonTopBarFile();
+    void openMoonPdfMenu();
+    void openPdfInEmbeddedViewer(const QString &pdfPath);
     void onMoonFileClicked(const QModelIndex &index);
     void onMoonFileDoubleClicked(const QModelIndex &index);
     MoonSettings m_moonSettings;

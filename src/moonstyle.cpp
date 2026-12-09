@@ -36,6 +36,7 @@ void MoonSettings::load(QSettings *settings)
 {
     if (!settings) return;
     themeId = settings->value(QStringLiteral("MoonStyle/Theme"), QStringLiteral("tokyonight_moon")).toString();
+    uiFontFamily = settings->value(QStringLiteral("MoonStyle/UiFont"), QString()).toString();
     smoothCursor = settings->value(QStringLiteral("MoonStyle/SmoothCursor"), true).toBool();
     lineNumberMode = qBound(0, settings->value(QStringLiteral("MoonStyle/LineNumberMode"), 0).toInt(), 2);
     opacity = qBound(50, settings->value(QStringLiteral("MoonStyle/Opacity"), 100).toInt(), 100);
@@ -56,6 +57,7 @@ void MoonSettings::save(QSettings *settings) const
 {
     if (!settings) return;
     settings->setValue(QStringLiteral("MoonStyle/Theme"), themeId);
+    settings->setValue(QStringLiteral("MoonStyle/UiFont"), uiFontFamily);
     settings->setValue(QStringLiteral("MoonStyle/SmoothCursor"), smoothCursor);
     settings->setValue(QStringLiteral("MoonStyle/LineNumberMode"), lineNumberMode);
     settings->setValue(QStringLiteral("MoonStyle/Opacity"), opacity);
@@ -254,21 +256,27 @@ QString MoonStyleManager::resolveMonoFontFamily()
     return QStringLiteral("Consolas");
 }
 
-QString MoonStyleManager::resolveUiFontFamily()
+QString MoonStyleManager::resolveUiFontFamily(const QString &preferred)
 {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     const QStringList installed = QFontDatabase::families();
 #else
     const QStringList installed = QFontDatabase().families();
 #endif
+    if (!preferred.isEmpty() && installed.contains(preferred, Qt::CaseInsensitive)) {
+        return preferred;
+    }
     const QStringList candidates = {
-        QStringLiteral("Segoe UI Variable Text"),
+        QStringLiteral("VictorMono NF"),
+        QStringLiteral("VictorMono NFP"),
+        QStringLiteral("VictorMono Nerd Font"),
+        QStringLiteral("VictorMono Nerd Font Propo"),
+        QStringLiteral("FiraCode NFP"),
+        QStringLiteral("FiraCode NF"),
+        QStringLiteral("JetBrainsMono NF"),
         QStringLiteral("Segoe UI Variable"),
         QStringLiteral("Inter"),
         QStringLiteral("Segoe UI"),
-        QStringLiteral("SF Pro Text"),
-        QStringLiteral("Noto Sans"),
-        QStringLiteral("Ubuntu"),
     };
     for (const QString &cand : candidates) {
         if (installed.contains(cand, Qt::CaseInsensitive)) {
@@ -355,9 +363,9 @@ QIcon MoonStyleManager::makeIcon(const QString &name, const QString &colorHex, i
 }
 
 QString MoonStyleManager::buildStyleSheet(const MoonTheme &t, const QString &monoFont,
+                                          const QString &uiFont,
                                           int blurMode, int glassOpacity)
 {
-    const QString uiFont = resolveUiFontFamily();
     auto surfaceColor = [&](const QString &hex, int alphaScalePct = 100) -> QString {
         if (blurMode <= 0) return hex;
         const QColor c(hex);
@@ -369,6 +377,15 @@ QString MoonStyleManager::buildStyleSheet(const MoonTheme &t, const QString &mon
     const QString bgDarkSurface = surfaceColor(t.bgDark, 92);
     const QString gutterBg = (blurMode > 0) ? QStringLiteral("transparent") : t.bg;
     const QString winBg = (blurMode > 0) ? QStringLiteral("transparent") : t.bg;
+
+    auto rgbaHex = [](const QString &hex, int alpha255) -> QString {
+        const QColor c(hex);
+        return QStringLiteral("rgba(%1, %2, %3, %4)").arg(c.red()).arg(c.green()).arg(c.blue()).arg(alpha255);
+    };
+    const QString scrollThumb = t.highContrast ? rgbaHex(t.border, 150) : rgbaHex(t.fg, 68);
+    const QString scrollHover = t.highContrast ? t.border : rgbaHex(t.fg, 128);
+    const QString scrollPressed = t.blue;
+    const QString scrollTrackHover = t.highContrast ? rgbaHex(t.border, 24) : rgbaHex(t.fg, 14);
 
     QString qss = QStringLiteral(R"(
 QMainWindow {
@@ -659,7 +676,12 @@ QTreeView#MoonFilesTree, QTreeWidget#MoonTocTree {
     border: none;
     outline: none;
     padding: 4px 2px;
+    font-family: "%UI_FONT%", "%MONO%", sans-serif;
     font-size: 12px;
+}
+QTreeView#MoonFilesTree::branch, QTreeWidget#MoonTocTree::branch {
+    background: transparent;
+    border: none;
 }
 QTreeView#MoonFilesTree::item, QTreeWidget#MoonTocTree::item {
     padding: 4px 6px;
@@ -756,37 +778,83 @@ QSlider::handle:horizontal {
     margin: -5px 0;
     border-radius: 8px;
 }
+QAbstractScrollArea::corner {
+    background: transparent;
+    border: none;
+}
 QScrollBar:vertical {
     background: transparent;
-    width: 7px;
-    margin: 2px 1px;
+    width: 12px;
+    margin: 0px;
+    padding: 2px 0px;
+    border: none;
+}
+QScrollBar:vertical:hover {
+    background: %SCROLL_TRACK_HOVER%;
+    border-radius: 6px;
 }
 QScrollBar::handle:vertical {
-    background: %BORDER%;
+    background: %SCROLL_THUMB%;
     border-radius: 3px;
-    min-height: 28px;
+    margin: 0px 3px;
+    min-height: 44px;
 }
 QScrollBar::handle:vertical:hover {
-    background: %COMMENT%;
+    background: %SCROLL_HOVER%;
+    border-radius: 4px;
+    margin: 0px 2px;
 }
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+QScrollBar::handle:vertical:pressed {
+    background: %SCROLL_PRESSED%;
+    border-radius: 4px;
+    margin: 0px 2px;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
+QScrollBar::up-arrow:vertical, QScrollBar::down-arrow:vertical {
     height: 0px;
+    width: 0px;
+    border: none;
+    background: none;
+}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+    background: none;
 }
 QScrollBar:horizontal {
     background: transparent;
-    height: 7px;
-    margin: 1px 2px;
+    height: 12px;
+    margin: 0px;
+    padding: 0px 2px;
+    border: none;
+}
+QScrollBar:horizontal:hover {
+    background: %SCROLL_TRACK_HOVER%;
+    border-radius: 6px;
 }
 QScrollBar::handle:horizontal {
-    background: %BORDER%;
+    background: %SCROLL_THUMB%;
     border-radius: 3px;
-    min-width: 28px;
+    margin: 3px 0px;
+    min-width: 44px;
 }
 QScrollBar::handle:horizontal:hover {
-    background: %COMMENT%;
+    background: %SCROLL_HOVER%;
+    border-radius: 4px;
+    margin: 2px 0px;
 }
-QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+QScrollBar::handle:horizontal:pressed {
+    background: %SCROLL_PRESSED%;
+    border-radius: 4px;
+    margin: 2px 0px;
+}
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal,
+QScrollBar::left-arrow:horizontal, QScrollBar::right-arrow:horizontal {
+    height: 0px;
     width: 0px;
+    border: none;
+    background: none;
+}
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
+    background: none;
 }
 QToolTip {
     background-color: %BG_DARK%;
@@ -823,6 +891,10 @@ QToolTip {
     qss.replace("%BLUE%", t.blue);
     qss.replace("%CYAN%", t.cyan);
     qss.replace("%GREEN%", t.green);
+    qss.replace("%SCROLL_THUMB%", scrollThumb);
+    qss.replace("%SCROLL_HOVER%", scrollHover);
+    qss.replace("%SCROLL_PRESSED%", scrollPressed);
+    qss.replace("%SCROLL_TRACK_HOVER%", scrollTrackHover);
     qss.replace("%HC_BORDER%", t.highContrast ? t.border : QStringLiteral("transparent"));
     qss.replace("%UI_FONT%", uiFont);
     qss.replace("%MONO%", monoFont);
@@ -1008,9 +1080,13 @@ void MoonStyleManager::applyAll(QMainWindow *win, QFormatScheme *scheme, const M
 {
     const MoonTheme t = themeById(settings.themeId);
     const QString mono = resolveMonoFontFamily();
+    const QString uiFont = resolveUiFontFamily(settings.uiFontFamily);
 
     if (qApp) {
-        qApp->setStyleSheet(buildStyleSheet(t, mono, settings.blurMode, settings.glassOpacity));
+        QFont appFont = qApp->font();
+        appFont.setFamily(uiFont);
+        qApp->setFont(appFont);
+        qApp->setStyleSheet(buildStyleSheet(t, mono, uiFont, settings.blurMode, settings.glassOpacity));
         QPalette pal = qApp->palette();
         pal.setColor(QPalette::Window, QColor(t.bg));
         pal.setColor(QPalette::WindowText, QColor(t.fg));
@@ -1248,12 +1324,47 @@ QWidget *MoonAppearanceDialog::buildEditorTab()
 
     tlay->addWidget(c1);
 
-    // Card 2: Line Number Mode
+    // Card 2: UI Font & Line Number Mode
     auto *c2 = new QFrame(tab);
     c2->setObjectName(QStringLiteral("MoonSettingCard"));
     auto *c2Lay = new QVBoxLayout(c2);
     c2Lay->setContentsMargins(14, 12, 14, 12);
     c2Lay->setSpacing(6);
+
+    auto *ufTitle = new QLabel(tr("Interface Font (Top bar, Sidebar Files & Outline)"), c2);
+    ufTitle->setStyleSheet(QStringLiteral("font-weight: 700;"));
+    c2Lay->addWidget(ufTitle);
+
+    m_cmbUiFont = new QComboBox(c2);
+    m_cmbUiFont->addItem(tr("Auto — %1 (Default)").arg(MoonStyleManager::resolveUiFontFamily()), QString());
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    const QStringList allFams = QFontDatabase::families();
+#else
+    const QStringList allFams = QFontDatabase().families();
+#endif
+    const QStringList quickUiFonts = {
+        QStringLiteral("VictorMono NF"),
+        QStringLiteral("VictorMono NFP"),
+        QStringLiteral("FiraCode NFP"),
+        QStringLiteral("FiraCode NF"),
+        QStringLiteral("JetBrainsMono NF"),
+        QStringLiteral("Segoe UI Variable"),
+        QStringLiteral("Segoe UI"),
+        QStringLiteral("Consolas"),
+    };
+    for (const QString &fam : quickUiFonts) {
+        if (allFams.contains(fam, Qt::CaseInsensitive)) {
+            m_cmbUiFont->addItem(fam, fam);
+        }
+    }
+    const int curFontIdx = qMax(0, m_cmbUiFont->findData(m_working.uiFontFamily));
+    m_cmbUiFont->setCurrentIndex(curFontIdx);
+    connect(m_cmbUiFont, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
+        m_working.uiFontFamily = m_cmbUiFont->itemData(idx).toString();
+        emit liveSettingsChanged(m_working);
+    });
+    c2Lay->addWidget(m_cmbUiFont);
+
     auto *lnTitle = new QLabel(tr("Line Number Mode"), c2);
     lnTitle->setStyleSheet(QStringLiteral("font-weight: 700;"));
     c2Lay->addWidget(lnTitle);
@@ -1402,6 +1513,7 @@ void MoonAppearanceDialog::onResetCurrentTab()
         m_chkHideMenuBar->setChecked(true);
         m_chkSmoothCursor->setChecked(true);
         m_chkAutoOpenLog->setChecked(false);
+        m_cmbUiFont->setCurrentIndex(0);
         m_cmbLineNumbers->setCurrentIndex(0);
         m_cmbBlurMode->setCurrentIndex(0);
         m_sliderGlassOpacity->setValue(78);
@@ -1423,6 +1535,7 @@ void MoonAppearanceDialog::onSave()
     m_working.hideMenuBar = m_chkHideMenuBar->isChecked();
     m_working.smoothCursor = m_chkSmoothCursor->isChecked();
     m_working.autoOpenLogOnError = m_chkAutoOpenLog->isChecked();
+    m_working.uiFontFamily = m_cmbUiFont->currentData().toString();
     m_working.lineNumberMode = m_cmbLineNumbers->currentData().toInt();
     m_working.blurMode = m_cmbBlurMode->currentData().toInt();
     m_working.glassOpacity = m_sliderGlassOpacity->value();

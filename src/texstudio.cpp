@@ -12,6 +12,7 @@
 //#include <stdlib.h>
 //#include "/usr/include/valgrind/callgrind.h"
 
+#include <algorithm>
 #include <csignal>
 #include <cstdlib>
 #ifndef Q_OS_WIN
@@ -14559,12 +14560,8 @@ void Texstudio::setupMoonTopBar()
     m_lblTopFile = new QLabel(tr("untitled.tex"), m_moonTopBar);
     m_lblTopFile->setObjectName(QStringLiteral("MoonTopFileLabel"));
 
-    m_btnTopPdf = makeBtn(tr("PDF"), tr("View / Sync PDF (F7)"));
-    connect(m_btnTopPdf, &QPushButton::clicked, this, [this]() {
-        if (QAction *a = getManagedAction("main/tools/view")) {
-            a->trigger();
-        }
-    });
+    m_btnTopPdf = makeBtn(tr("PDF ▾"), tr("Open PDF files in current folder / Sync PDF (F7)"));
+    connect(m_btnTopPdf, &QPushButton::clicked, this, &Texstudio::openMoonPdfMenu);
 
     m_btnTopThemes = makeBtn(tr("Themes"), tr("Themes, Blur, Opacity & Smooth Cursor (Ctrl+,)"));
     connect(m_btnTopThemes, &QPushButton::clicked, this, &Texstudio::openMoonAppearanceDialog);
@@ -14606,6 +14603,121 @@ void Texstudio::updateMoonTopBarFile()
     }
     m_lblTopFile->setText(tr("untitled.tex"));
     m_lblTopFile->setToolTip(QString());
+}
+
+void Texstudio::openPdfInEmbeddedViewer(const QString &pdfPath)
+{
+    if (pdfPath.isEmpty() || !QFileInfo::exists(pdfPath)) return;
+    QFileInfo masterInfo(pdfPath);
+    if (LatexEditorView *edView = currentEditorView()) {
+        if (edView->editor && !edView->editor->fileName().isEmpty()) {
+            masterInfo = QFileInfo(edView->editor->fileName());
+        }
+    }
+    runInternalPdfViewer(masterInfo, enquoteStr(pdfPath) + QStringLiteral(" --embedded"));
+}
+
+void Texstudio::openMoonPdfMenu()
+{
+    if (!m_btnTopPdf) return;
+
+    QString dirPath;
+    QString activeBaseName;
+    if (LatexEditorView *edView = currentEditorView()) {
+        const QString curFile = edView->editor ? edView->editor->fileName() : QString();
+        if (!curFile.isEmpty()) {
+            QFileInfo fi(curFile);
+            activeBaseName = fi.completeBaseName();
+            if (fi.absoluteDir().exists()) {
+                dirPath = fi.absolutePath();
+            }
+        }
+    }
+    if (dirPath.isEmpty() && m_moonFilesModel && !m_moonFilesModel->rootPath().isEmpty()) {
+        dirPath = m_moonFilesModel->rootPath();
+    }
+    if (dirPath.isEmpty() || dirPath == QLatin1String("/tmp")) {
+        dirPath = QDir::currentPath();
+    }
+
+    QDir rootDir(dirPath);
+    QList<QPair<QString, QString>> pdfEntries; // <displayLabel, absolutePath>
+
+    // Top-level PDFs in current folder
+    const QFileInfoList topPdfs = rootDir.entryInfoList(QStringList() << QStringLiteral("*.pdf"), QDir::Files, QDir::Name | QDir::IgnoreCase);
+    for (const QFileInfo &fi : topPdfs) {
+        pdfEntries.append(qMakePair(fi.fileName(), fi.absoluteFilePath()));
+    }
+    // 1-level subfolders (e.g., output/, build/)
+    const QFileInfoList subDirs = rootDir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
+    for (const QFileInfo &sub : subDirs) {
+        if (sub.fileName() == QLatin1String(".git")) continue;
+        QDir sd(sub.absoluteFilePath());
+        const QFileInfoList subPdfs = sd.entryInfoList(QStringList() << QStringLiteral("*.pdf"), QDir::Files, QDir::Name | QDir::IgnoreCase);
+        for (const QFileInfo &fi : subPdfs) {
+            pdfEntries.append(qMakePair(sub.fileName() + QLatin1Char('/') + fi.fileName(), fi.absoluteFilePath()));
+        }
+    }
+
+    // Prioritize PDF matching current .tex basename
+    if (!activeBaseName.isEmpty()) {
+        std::stable_sort(pdfEntries.begin(), pdfEntries.end(), [&](const QPair<QString, QString> &a, const QPair<QString, QString> &b) {
+            const bool aMatch = (QFileInfo(a.second).completeBaseName().compare(activeBaseName, Qt::CaseInsensitive) == 0);
+            const bool bMatch = (QFileInfo(b.second).completeBaseName().compare(activeBaseName, Qt::CaseInsensitive) == 0);
+            return aMatch && !bMatch;
+        });
+    }
+
+    const MoonTheme t = MoonStyleManager::themeById(m_moonSettings.themeId);
+    const QIcon pdfIcon = MoonStyleManager::makeIcon(QStringLiteral("pdf"), t.fgDark, 14);
+    const QIcon activePdfIcon = MoonStyleManager::makeIcon(QStringLiteral("pdf"), t.cyan, 14);
+
+    QMenu menu(this);
+    if (pdfEntries.isEmpty()) {
+        QAction *emptyAct = menu.addAction(tr("No .pdf files in folder"));
+        emptyAct->setEnabled(false);
+    } else {
+        for (const auto &entry : pdfEntries) {
+            const bool isCurrent = !activeBaseName.isEmpty()
+                && QFileInfo(entry.second).completeBaseName().compare(activeBaseName, Qt::CaseInsensitive) == 0;
+            QAction *act = menu.addAction(isCurrent ? activePdfIcon : pdfIcon, entry.first);
+            if (isCurrent) {
+                QFont f = act->font();
+                f.setBold(true);
+                act->setFont(f);
+            }
+            const QString fullPath = entry.second;
+            connect(act, &QAction::triggered, this, [this, fullPath]() {
+                openPdfInEmbeddedViewer(fullPath);
+            });
+        }
+    }
+
+    menu.addSeparator();
+    QAction *syncAct = menu.addAction(tr("Sync / View Current PDF (F7)"));
+    connect(syncAct, &QAction::triggered, this, [this]() {
+        if (QAction *a = getManagedAction("main/tools/view")) {
+            a->trigger();
+        }
+    });
+
+#ifndef NO_POPPLER_PREVIEW
+    bool hasEmbedded = false;
+    for (PDFDocument *doc : PDFDocument::documentList()) {
+        if (doc && doc->embeddedMode && doc->isVisible()) {
+            hasEmbedded = true;
+            break;
+        }
+    }
+    if (hasEmbedded) {
+        QAction *closeAct = menu.addAction(tr("Close PDF Panel"));
+        connect(closeAct, &QAction::triggered, this, [this]() {
+            runInternalPdfViewer(QFileInfo(), QStringLiteral("--close-embedded"));
+        });
+    }
+#endif
+
+    menu.exec(m_btnTopPdf->mapToGlobal(QPoint(0, m_btnTopPdf->height() + 4)));
 }
 
 void Texstudio::setupMoonSidebar()
@@ -14787,6 +14899,10 @@ void Texstudio::onMoonFileClicked(const QModelIndex &index)
         return;
     }
     if (!fi.isFile() || !fi.isReadable()) return;
+    if (fi.suffix().toLower() == QLatin1String("pdf")) {
+        openPdfInEmbeddedViewer(fi.absoluteFilePath());
+        return;
+    }
     static const QStringList quickOpenExts = {
         QStringLiteral("tex"), QStringLiteral("bib"), QStringLiteral("sty"),
         QStringLiteral("cls"), QStringLiteral("dtx"), QStringLiteral("ins"),
@@ -14805,7 +14921,11 @@ void Texstudio::onMoonFileDoubleClicked(const QModelIndex &index)
     const QModelIndex srcIdx = m_moonFilesProxy->mapToSource(index);
     const QFileInfo fi = m_moonFilesModel->fileInfo(srcIdx);
     if (fi.isFile() && fi.isReadable()) {
-        load(fi.absoluteFilePath());
+        if (fi.suffix().toLower() == QLatin1String("pdf")) {
+            openPdfInEmbeddedViewer(fi.absoluteFilePath());
+        } else {
+            load(fi.absoluteFilePath());
+        }
     }
 }
 
