@@ -16,6 +16,7 @@ struct MoonTheme {
     QString id;
     QString name;
     bool isLight;
+    bool highContrast;
     QString bgDark;
     QString bg;
     QString bgCard;
@@ -45,6 +46,10 @@ struct MoonSettings {
     int autoCompileDelayMs = 10000; // 10 seconds default
     bool autoOpenLogOnError = false;
     bool minimalUI = true;
+    bool hideStatusBar = true;
+    bool sidebarVisible = true;
+    int sidebarWidth = 240;
+    QByteArray sidebarSplitterState;
 
     void load(QSettings *settings);
     void save(QSettings *settings) const;
@@ -113,6 +118,7 @@ private:
     QMap<QString, MoonThemeCard *> m_cards;
 
     QCheckBox *m_chkMinimalUI = nullptr;
+    QCheckBox *m_chkHideStatusBar = nullptr;
     QCheckBox *m_chkSmoothCursor = nullptr;
     QCheckBox *m_chkAutoOpenLog = nullptr;
     QComboBox *m_cmbLineNumbers = nullptr;

@@ -778,10 +778,21 @@ protected:
     bool mDisableTOCupdates=false;
 
     void applyMoonSettings(bool applyLayout = false);
+    void setupMoonSidebar();
+    void updateMoonFilesRoot();
+    void onMoonFileClicked(const QModelIndex &index);
+    void onMoonFileDoubleClicked(const QModelIndex &index);
     MoonSettings m_moonSettings;
     QTimer m_autoCompileTimer;
     bool m_pendingAutoCompile = false;
     QAction *m_autoCompileAction = nullptr;
+    MiniSplitter *m_outerHSplitter = nullptr;
+    QWidget *m_moonSidebar = nullptr;
+    QSplitter *m_moonSidebarSplitter = nullptr;
+    QFileSystemModel *m_moonFilesModel = nullptr;
+    QTreeView *m_moonFilesView = nullptr;
+    QLabel *m_moonFilesFolderLabel = nullptr;
+    QVBoxLayout *m_moonTocLayout = nullptr;
 
 public:
     Q_PROPERTY(QString clipboard READ clipboardText WRITE setClipboardText)

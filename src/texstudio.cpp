@@ -326,7 +326,15 @@ Texstudio::Texstudio(QWidget *parent, Qt::WindowFlags flags, QSplashScreen *spla
 	mainHSplitter = new MiniSplitter(Qt::Horizontal, this);  // top-level element: splits: [ everything else | PDF ]
     mainHSplitter->addWidget(centralVSplitter);
 	mainHSplitter->setChildrenCollapsible(false);
-	setCentralWidget(mainHSplitter);
+
+	m_outerHSplitter = new MiniSplitter(Qt::Horizontal, this);
+	m_outerHSplitter->setChildrenCollapsible(false);
+	setupMoonSidebar();
+	m_outerHSplitter->addWidget(m_moonSidebar);
+	m_outerHSplitter->addWidget(mainHSplitter);
+	m_outerHSplitter->setStretchFactor(0, 0);
+	m_outerHSplitter->setStretchFactor(1, 1);
+	setCentralWidget(m_outerHSplitter);
 
 	setContextMenuPolicy(Qt::ActionsContextMenu);
 
@@ -490,6 +498,7 @@ Texstudio::Texstudio(QWidget *parent, Qt::WindowFlags flags, QSplashScreen *spla
 
     connect(this, SIGNAL(infoFileSaved(QString,int)), this, SLOT(checkinAfterSave(QString,int)));
     connect(this, &Texstudio::infoFileSaved, this, &Texstudio::refreshGitWidget);
+    connect(this, &Texstudio::infoFileSaved, this, [this](const QString &) { updateMoonFilesRoot(); });
 
 	//script things
 	setProperty("applicationName", TEXSTUDIO);
@@ -2012,6 +2021,7 @@ void Texstudio::currentEditorChanged()
 
     // update global toc
     updateTOCs();
+    updateMoonFilesRoot();
     // set dock file explorer to current file, root to root document folder
     LatexDocument *rootDoc=doc->getRootDocument();
     QFileInfo fi=rootDoc->getFileInfo();
@@ -5003,6 +5013,13 @@ void Texstudio::saveSettings(const QString &configName)
 		config->setValue("GUI/outputView/visible", outputView->isVisible());
         config->setValue("GUI/sidePanel/visible", m_toggleDocksAction->isChecked());
         config->setValue("GUI/aiSidePanel/visible", m_toggleAIDocksAction->isChecked());
+        if (m_moonSidebar && m_moonSidebar->isVisible()) {
+            m_moonSettings.sidebarWidth = qBound(160, m_moonSidebar->width(), 520);
+        }
+        if (m_moonSidebarSplitter) {
+            m_moonSettings.sidebarSplitterState = m_moonSidebarSplitter->saveState();
+        }
+        m_moonSettings.save(configManager.getSettings());
 
 		if (!ConfigManager::dontRestoreSession) { // don't save session when using --no-restore as this is used for single doc handling
 			Session s = getCurrentSession();
@@ -12637,6 +12654,8 @@ void Texstudio::showStatusbar()
 	if (act) {
 		statusBar()->setVisible(act->isChecked());
 		configManager.setOption("View/ShowStatusbar", act->isChecked());
+		m_moonSettings.hideStatusBar = !act->isChecked();
+		m_moonSettings.save(configManager.getSettings());
 	}
 }
 /*!
@@ -12923,6 +12942,20 @@ QDockWidget *Texstudio::addDock(const QString &name,const QString &iconName,cons
  */
 void Texstudio::toggleDocks(bool visible)
 {
+    if (m_moonSettings.minimalUI && m_moonSidebar) {
+        m_moonSettings.sidebarVisible = visible;
+        m_moonSettings.save(configManager.getSettings());
+        m_moonSidebar->setVisible(visible);
+        if (visible) {
+            if (m_outerHSplitter) {
+                const int sideW = qBound(160, m_moonSettings.sidebarWidth, 520);
+                m_outerHSplitter->setSizes(QList<int>() << sideW << qMax(400, width() - sideW));
+            }
+            updateMoonFilesRoot();
+            updateTOC();
+        }
+        return;
+    }
     QList<QDockWidget*>lst=this->findChildren<QDockWidget*>(QString(),Qt::FindDirectChildrenOnly);
     const QStringList hiddenDocks=hiddenLeftPanelWidgets.split("|");
     QList<QDockWidget*>tobeRaised;
@@ -13121,7 +13154,8 @@ void Texstudio::updateAllTOCs()
  *
  */
 void Texstudio::updateTOC(){
-    if(!topTOCDockWidget->property("isVisible").toBool()) return; // don't update if TOC is not shown, save unnecessary effort
+    const bool moonTocVisible = (m_moonSidebar && m_moonSidebar->isVisible() && m_moonTocLayout && topTOCTreeWidget && m_moonTocLayout->indexOf(topTOCTreeWidget) != -1);
+    if(!moonTocVisible && (!topTOCDockWidget || !topTOCDockWidget->property("isVisible").toBool())) return; // don't update if TOC is not shown, save unnecessary effort
     QTreeWidgetItem *root=topTOCTreeWidget->topLevelItem(0);
     StructureEntry *selectedEntry=nullptr;
     bool itemExpandedTODO=false;
@@ -14328,6 +14362,198 @@ void Texstudio::collapseSubitems()
     UtilsUi::setSubtreeExpanded(item, false);
 }
 
+void Texstudio::setupMoonSidebar()
+{
+    m_moonSidebar = new QWidget(this);
+    m_moonSidebar->setObjectName(QStringLiteral("MoonSidebar"));
+    m_moonSidebar->setMinimumWidth(160);
+    m_moonSidebar->setMaximumWidth(560);
+
+    auto *rootLay = new QVBoxLayout(m_moonSidebar);
+    rootLay->setContentsMargins(0, 0, 0, 0);
+    rootLay->setSpacing(0);
+
+    m_moonSidebarSplitter = new QSplitter(Qt::Vertical, m_moonSidebar);
+    m_moonSidebarSplitter->setObjectName(QStringLiteral("MoonSidebarSplitter"));
+    m_moonSidebarSplitter->setChildrenCollapsible(false);
+    m_moonSidebarSplitter->setHandleWidth(3);
+
+    // Top pane: Current file folder explorer
+    auto *filesPane = new QWidget(m_moonSidebarSplitter);
+    auto *filesLay = new QVBoxLayout(filesPane);
+    filesLay->setContentsMargins(0, 0, 0, 0);
+    filesLay->setSpacing(0);
+
+    auto *filesHdr = new QFrame(filesPane);
+    filesHdr->setObjectName(QStringLiteral("MoonSidebarHeader"));
+    auto *filesHdrLay = new QHBoxLayout(filesHdr);
+    filesHdrLay->setContentsMargins(10, 6, 6, 6);
+    filesHdrLay->setSpacing(6);
+
+    auto *filesTitle = new QLabel(tr("FILES"), filesHdr);
+    filesTitle->setObjectName(QStringLiteral("MoonSidebarTitle"));
+    m_moonFilesFolderLabel = new QLabel(filesHdr);
+    m_moonFilesFolderLabel->setObjectName(QStringLiteral("MoonSidebarSubTitle"));
+    m_moonFilesFolderLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+
+    auto *upBtn = new QToolButton(filesHdr);
+    upBtn->setText(QStringLiteral("↑"));
+    upBtn->setToolTip(tr("Parent folder"));
+    upBtn->setFixedSize(20, 20);
+    connect(upBtn, &QToolButton::clicked, this, [this]() {
+        if (!m_moonFilesModel || !m_moonFilesView) return;
+        QDir dir(m_moonFilesModel->rootPath());
+        if (dir.cdUp()) {
+            const QString parentPath = dir.absolutePath();
+            m_moonFilesModel->setRootPath(parentPath);
+            m_moonFilesView->setRootIndex(m_moonFilesModel->index(parentPath));
+            if (m_moonFilesFolderLabel) {
+                m_moonFilesFolderLabel->setText(dir.dirName().isEmpty() ? parentPath : dir.dirName());
+                m_moonFilesFolderLabel->setToolTip(parentPath);
+            }
+        }
+    });
+
+    filesHdrLay->addWidget(filesTitle);
+    filesHdrLay->addWidget(m_moonFilesFolderLabel, 1);
+    filesHdrLay->addWidget(upBtn);
+    filesLay->addWidget(filesHdr);
+
+    m_moonFilesModel = new QFileSystemModel(this);
+    m_moonFilesModel->setFilter(QDir::AllEntries | QDir::NoDotAndDotDot);
+
+    m_moonFilesView = new QTreeView(filesPane);
+    m_moonFilesView->setObjectName(QStringLiteral("MoonFilesTree"));
+    m_moonFilesView->setModel(m_moonFilesModel);
+    m_moonFilesView->setHeaderHidden(true);
+    m_moonFilesView->setColumnHidden(1, true);
+    m_moonFilesView->setColumnHidden(2, true);
+    m_moonFilesView->setColumnHidden(3, true);
+    m_moonFilesView->setIndentation(14);
+    m_moonFilesView->setAnimated(true);
+    m_moonFilesView->setUniformRowHeights(true);
+    m_moonFilesView->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    connect(m_moonFilesView, &QTreeView::clicked, this, &Texstudio::onMoonFileClicked);
+    connect(m_moonFilesView, &QTreeView::doubleClicked, this, &Texstudio::onMoonFileDoubleClicked);
+    filesLay->addWidget(m_moonFilesView, 1);
+
+    // Bottom pane: TOC (Outline)
+    auto *tocPane = new QWidget(m_moonSidebarSplitter);
+    auto *tocLay = new QVBoxLayout(tocPane);
+    tocLay->setContentsMargins(0, 0, 0, 0);
+    tocLay->setSpacing(0);
+
+    auto *tocHdr = new QFrame(tocPane);
+    tocHdr->setObjectName(QStringLiteral("MoonSidebarHeader"));
+    auto *tocHdrLay = new QHBoxLayout(tocHdr);
+    tocHdrLay->setContentsMargins(10, 6, 10, 6);
+    auto *tocTitle = new QLabel(tr("OUTLINE (TOC)"), tocHdr);
+    tocTitle->setObjectName(QStringLiteral("MoonSidebarTitle"));
+    tocHdrLay->addWidget(tocTitle);
+    tocHdrLay->addStretch();
+    tocLay->addWidget(tocHdr);
+
+    auto *tocBody = new QWidget(tocPane);
+    m_moonTocLayout = new QVBoxLayout(tocBody);
+    m_moonTocLayout->setContentsMargins(0, 0, 0, 0);
+    m_moonTocLayout->setSpacing(0);
+    tocLay->addWidget(tocBody, 1);
+
+    m_moonSidebarSplitter->addWidget(filesPane);
+    m_moonSidebarSplitter->addWidget(tocPane);
+    m_moonSidebarSplitter->setStretchFactor(0, 1);
+    m_moonSidebarSplitter->setStretchFactor(1, 1);
+
+    connect(m_moonSidebarSplitter, &QSplitter::splitterMoved, this, [this](int, int) {
+        if (m_moonSidebarSplitter) {
+            m_moonSettings.sidebarSplitterState = m_moonSidebarSplitter->saveState();
+        }
+    });
+    connect(m_outerHSplitter, &QSplitter::splitterMoved, this, [this](int, int) {
+        if (m_moonSidebar && m_moonSidebar->isVisible()) {
+            m_moonSettings.sidebarWidth = qBound(160, m_moonSidebar->width(), 520);
+        }
+    });
+
+    rootLay->addWidget(m_moonSidebarSplitter, 1);
+}
+
+void Texstudio::updateMoonFilesRoot()
+{
+    if (!m_moonSidebar || !m_moonFilesModel || !m_moonFilesView) return;
+    if (!m_moonSettings.minimalUI || !m_moonSidebar->isVisible()) return;
+
+    QString currentFile;
+    if (LatexEditorView *edView = currentEditorView()) {
+        if (edView->editor) {
+            currentFile = edView->editor->fileName();
+        }
+        if (currentFile.isEmpty() && edView->document) {
+            if (LatexDocument *rootDoc = edView->document->getRootDocument()) {
+                currentFile = rootDoc->getFileInfo().absoluteFilePath();
+            }
+        }
+    }
+
+    QString dirPath;
+    if (!currentFile.isEmpty()) {
+        QFileInfo fi(currentFile);
+        if (fi.absoluteDir().exists()) {
+            dirPath = fi.absolutePath();
+        }
+    }
+    if (dirPath.isEmpty() || dirPath == QLatin1String("/tmp")) {
+        dirPath = QDir::currentPath();
+    }
+
+    if (m_moonFilesModel->rootPath() != dirPath) {
+        m_moonFilesModel->setRootPath(dirPath);
+        m_moonFilesView->setRootIndex(m_moonFilesModel->index(dirPath));
+    }
+    if (m_moonFilesFolderLabel) {
+        QDir d(dirPath);
+        const QString folderName = d.dirName().isEmpty() ? dirPath : d.dirName();
+        m_moonFilesFolderLabel->setText(folderName);
+        m_moonFilesFolderLabel->setToolTip(dirPath);
+    }
+    if (!currentFile.isEmpty()) {
+        const QModelIndex idx = m_moonFilesModel->index(currentFile);
+        if (idx.isValid()) {
+            m_moonFilesView->setCurrentIndex(idx);
+        }
+    }
+}
+
+void Texstudio::onMoonFileClicked(const QModelIndex &index)
+{
+    if (!m_moonFilesModel || !m_moonFilesView || !index.isValid()) return;
+    const QFileInfo fi = m_moonFilesModel->fileInfo(index);
+    if (fi.isDir()) {
+        m_moonFilesView->setExpanded(index, !m_moonFilesView->isExpanded(index));
+        return;
+    }
+    if (!fi.isFile() || !fi.isReadable()) return;
+    static const QStringList quickOpenExts = {
+        QStringLiteral("tex"), QStringLiteral("bib"), QStringLiteral("sty"),
+        QStringLiteral("cls"), QStringLiteral("dtx"), QStringLiteral("ins"),
+        QStringLiteral("ltx"), QStringLiteral("cfg"), QStringLiteral("tikz"),
+        QStringLiteral("pdf_tex"), QStringLiteral("ctx"), QStringLiteral("txt"),
+        QStringLiteral("md"), QStringLiteral("bst")
+    };
+    if (quickOpenExts.contains(fi.suffix().toLower())) {
+        load(fi.absoluteFilePath());
+    }
+}
+
+void Texstudio::onMoonFileDoubleClicked(const QModelIndex &index)
+{
+    if (!m_moonFilesModel || !index.isValid()) return;
+    const QFileInfo fi = m_moonFilesModel->fileInfo(index);
+    if (fi.isFile() && fi.isReadable()) {
+        load(fi.absoluteFilePath());
+    }
+}
+
 void Texstudio::applyMoonSettings(bool applyLayout)
 {
     const MoonTheme theme = MoonStyleManager::themeById(m_moonSettings.themeId);
@@ -14350,14 +14576,25 @@ void Texstudio::applyMoonSettings(bool applyLayout)
         }
     }
 
+    configManager.editorConfig->showcursorstate = !m_moonSettings.hideStatusBar;
     if (editors) {
         foreach (LatexEditorView *edView, editors->editors()) {
             if (!edView || !edView->editor) continue;
             edView->updatePalette(qApp->palette());
+            edView->updatePanels();
             if (edView->editor->document()) {
                 edView->editor->document()->markFormatCacheDirty();
             }
             edView->editor->update();
+        }
+    }
+
+    if (statusBar()) {
+        statusBar()->setVisible(!m_moonSettings.hideStatusBar);
+        configManager.setOption("View/ShowStatusbar", !m_moonSettings.hideStatusBar);
+        if (QAction *sbAct = getManagedAction("main/view/show/statusbar")) {
+            const QSignalBlocker blocker(sbAct);
+            sbAct->setChecked(!m_moonSettings.hideStatusBar);
         }
     }
 
@@ -14402,9 +14639,50 @@ void Texstudio::applyMoonSettings(bool applyLayout)
                     dw->setVisible(false);
                 }
             }
+            if (topTOCTreeWidget && m_moonTocLayout) {
+                if (topTOCDockWidget && topTOCDockWidget->widget() == topTOCTreeWidget) {
+                    topTOCDockWidget->setWidget(nullptr);
+                }
+                topTOCTreeWidget->setObjectName(QStringLiteral("MoonTocTree"));
+                topTOCTreeWidget->setIndentation(14);
+                topTOCTreeWidget->setAnimated(true);
+                if (m_moonTocLayout->indexOf(topTOCTreeWidget) == -1) {
+                    m_moonTocLayout->addWidget(topTOCTreeWidget);
+                }
+                topTOCTreeWidget->show();
+            }
+            if (m_moonSidebar) {
+                m_moonSidebar->setVisible(m_moonSettings.sidebarVisible);
+                if (m_moonSidebarSplitter) {
+                    if (!m_moonSettings.sidebarSplitterState.isEmpty()) {
+                        m_moonSidebarSplitter->restoreState(m_moonSettings.sidebarSplitterState);
+                    } else {
+                        m_moonSidebarSplitter->setSizes(QList<int>() << 260 << 260);
+                    }
+                }
+                if (m_outerHSplitter && m_moonSettings.sidebarVisible) {
+                    const int sideW = qBound(160, m_moonSettings.sidebarWidth, 520);
+                    m_outerHSplitter->setSizes(QList<int>() << sideW << qMax(400, width() - sideW));
+                }
+            }
             if (m_toggleDocksAction) {
                 const QSignalBlocker blocker(m_toggleDocksAction);
-                m_toggleDocksAction->setChecked(false);
+                m_toggleDocksAction->setChecked(m_moonSettings.sidebarVisible);
+            }
+            updateMoonFilesRoot();
+            updateTOC();
+        } else {
+            if (m_moonSidebar) {
+                m_moonSidebar->setVisible(false);
+            }
+            if (topTOCTreeWidget && m_moonTocLayout && topTOCDockWidget) {
+                if (m_moonTocLayout->indexOf(topTOCTreeWidget) != -1) {
+                    m_moonTocLayout->removeWidget(topTOCTreeWidget);
+                }
+                topTOCTreeWidget->setObjectName(QString());
+                if (topTOCDockWidget->widget() != topTOCTreeWidget) {
+                    topTOCDockWidget->setWidget(topTOCTreeWidget);
+                }
             }
         }
     }

@@ -429,7 +429,7 @@ ConfigManager::ConfigManager(QObject *parent): QObject (parent),
 #endif
 
 	managedToolBars.append(ManagedToolBar("Custom", QStringList()));
-	managedToolBars.append(ManagedToolBar("File", QStringList() << "main/file/new" << "main/file/open" << "main/file/save" << "main/file/close"));
+	managedToolBars.append(ManagedToolBar("File", QStringList() << "main/view/show/structureview" << "main/file/new" << "main/file/open" << "main/file/save" << "main/file/close"));
 	managedToolBars.append(ManagedToolBar("Edit", QStringList() << "main/edit/undo" << "main/edit/redo" << "main/edit/copy" << "main/edit/cut" << "main/edit/paste"));
 	managedToolBars.append(ManagedToolBar("Tools", QStringList() << "main/tools/quickbuild" << "main/tools/compile" << "main/tools/stopcompile" << "main/tools/autocompile" << "main/tools/view" << "main/tools/viewlog" << "main/options/moonappearance"));
 	managedToolBars.append(ManagedToolBar("Math", QStringList() << "tags/brackets/left" << "separator" << "tags/brackets/right"));
@@ -534,7 +534,7 @@ ConfigManager::ConfigManager(QObject *parent): QObject (parent),
     registerOption("Editor/Show Indent Guides", &editorConfig->showIndentGuides, true, &pseudoDialog->checkBoxShowIndentGuides);
 	registerOption("Editor/Folding", &editorConfig->folding, true, &pseudoDialog->checkBoxFolding);
 	registerOption("Editor/Show Line State", &editorConfig->showlinestate, true, &pseudoDialog->checkBoxLineState);
-	registerOption("Editor/Show Cursor State", &editorConfig->showcursorstate, true, &pseudoDialog->checkBoxState);
+	registerOption("Editor/Show Cursor State", &editorConfig->showcursorstate, false, &pseudoDialog->checkBoxState);
 	registerOption("Editor/Real-Time Spellchecking", &editorConfig->realtimeChecking, true, &pseudoDialog->checkBoxRealTimeCheck); //named for compatibility reasons with older txs versions
 	registerOption("Editor/Check Spelling", &editorConfig->inlineSpellChecking, true, &pseudoDialog->checkBoxInlineSpellCheck);
 	registerOption("Editor/Check Citations", &editorConfig->inlineCitationChecking, true, &pseudoDialog->checkBoxInlineCitationCheck);
@@ -745,7 +745,7 @@ ConfigManager::ConfigManager(QObject *parent): QObject (parent),
     registerOption("GUI/PDFToobarIconSize", &guiPDFToolbarIconSize, 16);
     registerOption("GUI/ConfigShorcutColumnWidth", &guiConfigShortcutColumnWidth, 200);
 
-	registerOption("View/ShowStatusbar", &showStatusbar, true);
+	registerOption("View/ShowStatusbar", &showStatusbar, false);
 
 	registerOption("Interface/Config Show Advanced Options", &configShowAdvancedOptions, false, &pseudoDialog->checkBoxShowAdvancedOptions);
 	registerOption("Interface/Config Riddled", &configRiddled, false);

@@ -772,11 +772,16 @@ public slots:
 		QPropertyAnimation *m_scrollAnimation;
 
 		QRectF computeSmoothCaretDocRect() const;
+		void updateSmoothCaretRegion(const QRectF &docRect);
 		QRectF m_smoothCaretCur;
 		QRectF m_smoothCaretTarget;
+		QRectF m_smoothCaretPrevDrawn;
 		bool m_smoothCaretInit;
 		qreal m_smoothCaretAlpha;
+		qreal m_smoothCaretExtraWidth;
+		int m_smoothCaretIntervalMs;
 		QElapsedTimer m_smoothCaretIdle;
+		QElapsedTimer m_smoothCaretFrame;
 		QBasicTimer m_smoothCaretTimer;
 		static bool s_smoothCursorEnabled;
 		static QColor s_smoothCaretColor;

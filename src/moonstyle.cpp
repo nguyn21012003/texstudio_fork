@@ -36,6 +36,10 @@ void MoonSettings::load(QSettings *settings)
     autoCompileDelayMs = qBound(1000, settings->value(QStringLiteral("MoonStyle/AutoCompileDelayMs"), 10000).toInt(), 30000);
     autoOpenLogOnError = settings->value(QStringLiteral("MoonStyle/AutoOpenLogOnError"), false).toBool();
     minimalUI = settings->value(QStringLiteral("MoonStyle/MinimalUI"), true).toBool();
+    hideStatusBar = settings->value(QStringLiteral("MoonStyle/HideStatusBar"), true).toBool();
+    sidebarVisible = settings->value(QStringLiteral("MoonStyle/SidebarVisible"), true).toBool();
+    sidebarWidth = qBound(160, settings->value(QStringLiteral("MoonStyle/SidebarWidth"), 240).toInt(), 520);
+    sidebarSplitterState = settings->value(QStringLiteral("MoonStyle/SidebarSplitterState")).toByteArray();
 }
 
 void MoonSettings::save(QSettings *settings) const
@@ -49,88 +53,104 @@ void MoonSettings::save(QSettings *settings) const
     settings->setValue(QStringLiteral("MoonStyle/AutoCompileDelayMs"), autoCompileDelayMs);
     settings->setValue(QStringLiteral("MoonStyle/AutoOpenLogOnError"), autoOpenLogOnError);
     settings->setValue(QStringLiteral("MoonStyle/MinimalUI"), minimalUI);
+    settings->setValue(QStringLiteral("MoonStyle/HideStatusBar"), hideStatusBar);
+    settings->setValue(QStringLiteral("MoonStyle/SidebarVisible"), sidebarVisible);
+    settings->setValue(QStringLiteral("MoonStyle/SidebarWidth"), sidebarWidth);
+    settings->setValue(QStringLiteral("MoonStyle/SidebarSplitterState"), sidebarSplitterState);
 }
 
 // ---------------------------------------------------------------------------
-// 13 Curated Themes (Official Palettes)
+// 15 Curated Themes (Official Palettes + VS Code High Contrast)
 // ---------------------------------------------------------------------------
 const QList<MoonTheme> &MoonStyleManager::themes()
 {
     static const QList<MoonTheme> list = {
         {
-            "tokyonight_moon", "Tokyo Night — Moon", false,
+            "tokyonight_moon", "Tokyo Night — Moon", false, false,
             "#1e2030", "#222436", "#26293e", "#2f334d", "#2d3f76", "#3e68d7", "#3b4261",
             "#c8d3f5", "#828bb8", "#636da6",
             "#82aaff", "#86e1fc", "#4fd6be", "#c3e88d", "#ffc777", "#ff966c", "#c099ff", "#ff757f"
         },
         {
-            "tokyonight_night", "Tokyo Night — Night", false,
+            "tokyonight_night", "Tokyo Night — Night", false, false,
             "#16161e", "#1a1b26", "#1f2335", "#292e42", "#283457", "#3d59a1", "#2f3549",
             "#c0caf5", "#a9b1d6", "#565f89",
             "#7aa2f7", "#7dcfff", "#1abc9c", "#9ece6a", "#e0af68", "#ff9e64", "#bb9af7", "#f7768e"
         },
         {
-            "tokyonight_storm", "Tokyo Night — Storm", false,
+            "tokyonight_storm", "Tokyo Night — Storm", false, false,
             "#1f2335", "#24283b", "#292e42", "#343b58", "#2e3c64", "#3d59a1", "#3b4261",
             "#c0caf5", "#a9b1d6", "#565f89",
             "#7aa2f7", "#7dcfff", "#1abc9c", "#9ece6a", "#e0af68", "#ff9e64", "#bb9af7", "#f7768e"
         },
         {
-            "catppuccin_mocha", "Catppuccin — Mocha", false,
+            "catppuccin_mocha", "Catppuccin — Mocha", false, false,
             "#181825", "#1e1e2e", "#252538", "#313244", "#45475a", "#585b70", "#313244",
             "#cdd6f4", "#a6adc8", "#6c7086",
             "#89b4fa", "#89dceb", "#94e2d5", "#a6e3a1", "#f9e2af", "#fab387", "#cba6f7", "#f38ba8"
         },
         {
-            "catppuccin_macchiato", "Catppuccin — Macchiato", false,
+            "catppuccin_macchiato", "Catppuccin — Macchiato", false, false,
             "#1e2030", "#24273a", "#2b2f45", "#363a4f", "#494d64", "#5b6078", "#363a4f",
             "#cad3f5", "#a5adcb", "#6e738d",
             "#8aadf4", "#91d7e3", "#8bd5ca", "#a6da95", "#eed49f", "#f5a97f", "#c6a0f6", "#ed8796"
         },
         {
-            "catppuccin_latte", "Catppuccin — Latte (Light)", true,
+            "catppuccin_latte", "Catppuccin — Latte (Light)", true, false,
             "#e6e9ef", "#eff1f5", "#e6e9ef", "#dce0e8", "#bcc0cc", "#1e66f5", "#ccd0da",
             "#4c4f69", "#6c6f85", "#8c8fa1",
             "#1e66f5", "#04a5e5", "#179299", "#40a02b", "#df8e1d", "#fe640b", "#8839ef", "#d20f39"
         },
         {
-            "dracula", "Dracula", false,
+            "vscode_dark_hc", "VS Code Dark High Contrast", false, true,
+            "#000000", "#000000", "#0a0a0a", "#141414", "#264f78", "#004b72", "#6fc3df",
+            "#ffffff", "#e5e5e5", "#7ca668",
+            "#569cd6", "#9cdcfe", "#4ec9b0", "#b5cea8", "#dcdcaa", "#ce9178", "#c586c0", "#f44747"
+        },
+        {
+            "vscode_light_hc", "VS Code Light High Contrast", true, true,
+            "#ffffff", "#ffffff", "#f5f5f5", "#e8f2ff", "#b5d5ff", "#0f4a85", "#0f4a85",
+            "#000000", "#292929", "#008000",
+            "#0000ff", "#0070c1", "#267f99", "#098658", "#795e26", "#a31515", "#af00db", "#cd3131"
+        },
+        {
+            "dracula", "Dracula", false, false,
             "#21222c", "#282a36", "#2e303e", "#383b4d", "#44475a", "#6272a4", "#44475a",
             "#f8f8f2", "#bd93f9", "#6272a4",
             "#8be9fd", "#8be9fd", "#50fa7b", "#50fa7b", "#f1fa8c", "#ffb86c", "#ff79c6", "#ff5555"
         },
         {
-            "nord", "Nord", false,
+            "nord", "Nord", false, false,
             "#272c36", "#2e3440", "#353c4a", "#3b4252", "#434c5e", "#5e81ac", "#434c5e",
             "#eceff4", "#d8dee9", "#616e88",
             "#81a1c1", "#88c0d0", "#8fbcbb", "#a3be8c", "#ebcb8b", "#d08770", "#b48ead", "#bf616a"
         },
         {
-            "gruvbox_dark", "Gruvbox — Dark", false,
+            "gruvbox_dark", "Gruvbox — Dark", false, false,
             "#1d2021", "#282828", "#32302f", "#3c3836", "#504945", "#458588", "#504945",
             "#ebdbb2", "#d5c4a1", "#928374",
             "#83a598", "#8ec07c", "#8ec07c", "#b8bb26", "#fabd2f", "#fe8019", "#d3869b", "#fb4934"
         },
         {
-            "onedark_pro", "One Dark Pro", false,
+            "onedark_pro", "One Dark Pro", false, false,
             "#21252b", "#282c34", "#2c313c", "#323842", "#3e4451", "#3b6ea8", "#3e4451",
             "#abb2bf", "#828997", "#5c6370",
             "#61afef", "#56b6c2", "#56b6c2", "#98c379", "#e5c07b", "#d19a66", "#c678dd", "#e06c75"
         },
         {
-            "kanagawa_wave", "Kanagawa — Wave", false,
+            "kanagawa_wave", "Kanagawa — Wave", false, false,
             "#16161d", "#1f1f28", "#262632", "#2a2a37", "#2d4f67", "#2d4f67", "#363646",
             "#dcd7ba", "#c8c093", "#727169",
             "#7e9cd8", "#7fb4ca", "#6a9589", "#98bb6c", "#e6c384", "#ffa066", "#957fb8", "#e82424"
         },
         {
-            "rose_pine_moon", "Rosé Pine — Moon", false,
+            "rose_pine_moon", "Rosé Pine — Moon", false, false,
             "#1f1d2e", "#232136", "#2a273f", "#393552", "#44415a", "#3e8fb0", "#393552",
             "#e0def4", "#908caa", "#6e6a86",
             "#3e8fb0", "#9ccfd8", "#9ccfd8", "#a3be8c", "#f6c177", "#ea9a97", "#c4a7e7", "#eb6f92"
         },
         {
-            "everforest_dark", "Everforest — Dark", false,
+            "everforest_dark", "Everforest — Dark", false, false,
             "#232a2e", "#2d353b", "#343f44", "#3d484d", "#475258", "#425047", "#475258",
             "#d3c6aa", "#9da9a0", "#7a8478",
             "#7fbbb3", "#83c092", "#83c092", "#a7c080", "#dbbc7f", "#e69875", "#d699b6", "#e67e80"
@@ -218,19 +238,25 @@ QToolBar {
     background-color: %BG_DARK%;
     border: none;
     border-bottom: 1px solid %BORDER%;
-    spacing: 4px;
-    padding: 4px 8px;
+    spacing: 3px;
+    padding: 3px 8px;
+}
+QToolBar::separator {
+    width: 1px;
+    background-color: %BORDER%;
+    margin: 4px 6px;
 }
 QToolButton {
     background-color: transparent;
     color: %FG_DARK%;
     border: 1px solid transparent;
-    border-radius: 7px;
+    border-radius: 6px;
     padding: 4px 8px;
     font-weight: 600;
 }
 QToolButton:hover {
     background-color: %BG_HIGHLIGHT%;
+    border: 1px solid %HC_BORDER%;
     color: %FG%;
 }
 QToolButton:checked {
@@ -256,7 +282,7 @@ QTabBar::tab {
     color: %FG_DARK%;
     border: none;
     border-right: 1px solid %BORDER%;
-    padding: 6px 14px;
+    padding: 7px 14px;
     font-family: "%MONO%", "Consolas", monospace;
     font-size: 12px;
 }
@@ -268,12 +294,69 @@ QTabBar::tab:selected {
     background-color: %BG%;
     color: %CYAN%;
     border-top: 2px solid %BLUE%;
+    border-left: 1px solid %HC_BORDER%;
+    border-right: 1px solid %HC_BORDER%;
     font-weight: 700;
 }
 QSplitter::handle {
     background-color: %BORDER%;
+}
+QSplitter::handle:horizontal {
     width: 1px;
+}
+QSplitter::handle:vertical {
     height: 1px;
+}
+QSplitter#MoonSidebarSplitter::handle:vertical {
+    height: 3px;
+    background-color: %BORDER%;
+}
+QSplitter#MoonSidebarSplitter::handle:vertical:hover {
+    background-color: %BLUE%;
+}
+QWidget#MoonSidebar {
+    background-color: %BG_DARK%;
+    border-right: 1px solid %BORDER%;
+}
+QFrame#MoonSidebarHeader {
+    background-color: %BG_DARK%;
+    border-bottom: 1px solid %BORDER%;
+}
+QLabel#MoonSidebarTitle {
+    color: %FG_DARK%;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    background: transparent;
+    border: none;
+}
+QLabel#MoonSidebarSubTitle {
+    color: %COMMENT%;
+    font-size: 10px;
+    background: transparent;
+    border: none;
+}
+QTreeView#MoonFilesTree, QTreeWidget#MoonTocTree {
+    background-color: %BG_DARK%;
+    color: %FG%;
+    border: none;
+    outline: none;
+    padding: 4px 2px;
+    font-size: 12px;
+}
+QTreeView#MoonFilesTree::item, QTreeWidget#MoonTocTree::item {
+    padding: 4px 6px;
+    border-radius: 5px;
+    margin: 1px 4px;
+}
+QTreeView#MoonFilesTree::item:hover, QTreeWidget#MoonTocTree::item:hover {
+    background-color: %BG_HIGHLIGHT%;
+    color: %FG%;
+}
+QTreeView#MoonFilesTree::item:selected, QTreeWidget#MoonTocTree::item:selected {
+    background-color: %BG_VISUAL%;
+    color: %FG%;
+    border: 1px solid %HC_BORDER%;
 }
 QDockWidget {
     background-color: %BG_DARK%;
@@ -413,6 +496,7 @@ QToolTip {
     qss.replace("%BLUE%", t.blue);
     qss.replace("%CYAN%", t.cyan);
     qss.replace("%GREEN%", t.green);
+    qss.replace("%HC_BORDER%", t.highContrast ? t.border : QStringLiteral("transparent"));
     qss.replace("%MONO%", monoFont);
     return qss;
 }
@@ -510,7 +594,7 @@ void MoonStyleManager::applyAll(QMainWindow *win, QFormatScheme *scheme, const M
     applyThemeToFormatScheme(scheme, t);
 
     QEditor::setSmoothCursorEnabled(settings.smoothCursor);
-    QEditor::setSmoothCaretColor(QColor(t.cyan));
+    QEditor::setSmoothCaretColor(t.highContrast ? QColor(t.fg) : QColor(t.cyan));
     QLineNumberPanel::setLineNumberMode(settings.lineNumberMode);
 
     for (QEditor *ed : QEditor::editors()) {
@@ -683,7 +767,7 @@ QWidget *MoonAppearanceDialog::buildEditorTab()
     c1Lay->setContentsMargins(14, 12, 14, 12);
     c1Lay->setSpacing(8);
 
-    m_chkMinimalUI = new QCheckBox(tr("Minimalist Clean UI (hide cluttered toolbars & side panels)"), c1);
+    m_chkMinimalUI = new QCheckBox(tr("Texifier-clean Minimal UI (split Files/TOC sidebar, minimal toolbar)"), c1);
     m_chkMinimalUI->setChecked(m_working.minimalUI);
     connect(m_chkMinimalUI, &QCheckBox::toggled, this, [this](bool on) {
         m_working.minimalUI = on;
@@ -691,7 +775,15 @@ QWidget *MoonAppearanceDialog::buildEditorTab()
     });
     c1Lay->addWidget(m_chkMinimalUI);
 
-    m_chkSmoothCursor = new QCheckBox(tr("VS Code-style Smooth Cursor (60fps gliding caret + smooth blink)"), c1);
+    m_chkHideStatusBar = new QCheckBox(tr("Hide bottom status bar & cursor bar (clean full-height editor)"), c1);
+    m_chkHideStatusBar->setChecked(m_working.hideStatusBar);
+    connect(m_chkHideStatusBar, &QCheckBox::toggled, this, [this](bool on) {
+        m_working.hideStatusBar = on;
+        emit liveSettingsChanged(m_working);
+    });
+    c1Lay->addWidget(m_chkHideStatusBar);
+
+    m_chkSmoothCursor = new QCheckBox(tr("120Hz Smooth Cursor (gliding caret + smooth breathing blink)"), c1);
     m_chkSmoothCursor->setChecked(m_working.smoothCursor);
     connect(m_chkSmoothCursor, &QCheckBox::toggled, this, [this](bool on) {
         m_working.smoothCursor = on;
@@ -816,6 +908,7 @@ void MoonAppearanceDialog::onResetCurrentTab()
         onThemeClicked(QStringLiteral("tokyonight_moon"));
     } else {
         m_chkMinimalUI->setChecked(true);
+        m_chkHideStatusBar->setChecked(true);
         m_chkSmoothCursor->setChecked(true);
         m_chkAutoOpenLog->setChecked(false);
         m_cmbLineNumbers->setCurrentIndex(0);
@@ -833,6 +926,7 @@ void MoonAppearanceDialog::onCancel()
 void MoonAppearanceDialog::onSave()
 {
     m_working.minimalUI = m_chkMinimalUI->isChecked();
+    m_working.hideStatusBar = m_chkHideStatusBar->isChecked();
     m_working.smoothCursor = m_chkSmoothCursor->isChecked();
     m_working.autoOpenLogOnError = m_chkAutoOpenLog->isChecked();
     m_working.lineNumberMode = m_cmbLineNumbers->currentData().toInt();
