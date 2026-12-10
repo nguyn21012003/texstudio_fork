@@ -10,6 +10,8 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCoreApplication>
+#include <QDir>
 #include <QFileSystemModel>
 #include <QFontDatabase>
 #include <QPainter>
@@ -262,30 +264,31 @@ QString MoonStyleManager::resolveMonoFontFamily()
 
 QString MoonStyleManager::resolveUiFontFamily(const QString &preferred)
 {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-    const QStringList installed = QFontDatabase::families();
-#else
-    const QStringList installed = QFontDatabase().families();
-#endif
-    if (!preferred.isEmpty() && installed.contains(preferred, Qt::CaseInsensitive)) {
-        return preferred;
-    }
-    const QStringList candidates = {
-        QStringLiteral("VictorMono NF"),
-        QStringLiteral("VictorMono NFP"),
-        QStringLiteral("VictorMono Nerd Font"),
-        QStringLiteral("VictorMono Nerd Font Propo"),
-        QStringLiteral("FiraCode NFP"),
-        QStringLiteral("FiraCode NF"),
-        QStringLiteral("JetBrainsMono NF"),
-        QStringLiteral("Segoe UI Variable"),
-        QStringLiteral("Inter"),
-        QStringLiteral("Segoe UI"),
-    };
-    for (const QString &cand : candidates) {
-        if (installed.contains(cand, Qt::CaseInsensitive)) {
-            return cand;
+    static bool localFontsLoaded = false;
+    if (!localFontsLoaded) {
+        localFontsLoaded = true;
+        QDir fontDir(QCoreApplication::applicationDirPath() + QStringLiteral("/fonts"));
+        if (fontDir.exists()) {
+            const QStringList files = fontDir.entryList(QStringList() << QStringLiteral("*.ttf") << QStringLiteral("*.otf"), QDir::Files);
+            for (const QString &f : files) {
+                QFontDatabase::addApplicationFont(fontDir.absoluteFilePath(f));
+            }
         }
+    }
+    if (!preferred.isEmpty()) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+        const QStringList installed = QFontDatabase::families();
+#else
+        const QStringList installed = QFontDatabase().families();
+#endif
+        for (const QString &fam : installed) {
+            if (fam.compare(preferred, Qt::CaseInsensitive) == 0) {
+                return fam;
+            }
+        }
+    }
+    if (qApp && !qApp->font().family().isEmpty()) {
+        return qApp->font().family();
     }
     return QStringLiteral("Segoe UI");
 }
@@ -539,7 +542,7 @@ QPushButton#MoonStatusBtn:hover {
 }
 QLabel#MoonTopFileLabel {
     color: %COMMENT%;
-    font-family: "%MONO%", "Consolas", monospace;
+    font-family: "%UI_FONT%", "Segoe UI", sans-serif;
     font-size: 11.5px;
     padding: 0 6px;
     background: transparent;
@@ -684,7 +687,7 @@ QTabBar::tab {
     border: none;
     border-bottom: 2px solid transparent;
     padding: 7px 14px;
-    font-family: "%MONO%", "Consolas", monospace;
+    font-family: "%UI_FONT%", "Segoe UI", sans-serif;
     font-size: 11.5px;
     margin-right: 2px;
 }
@@ -1151,9 +1154,11 @@ void MoonStyleManager::applyAll(QMainWindow *win, QFormatScheme *scheme, const M
     const QString uiFont = resolveUiFontFamily(settings.uiFontFamily);
 
     if (qApp) {
-        QFont appFont = qApp->font();
-        appFont.setFamily(uiFont);
-        qApp->setFont(appFont);
+        if (!settings.uiFontFamily.isEmpty()) {
+            QFont appFont = qApp->font();
+            appFont.setFamily(uiFont);
+            qApp->setFont(appFont);
+        }
         qApp->setStyleSheet(buildStyleSheet(t, mono, uiFont, settings.blurMode, settings.glassOpacity));
         QPalette pal = qApp->palette();
         pal.setColor(QPalette::Window, QColor(t.bg));
@@ -1610,13 +1615,18 @@ QWidget *MoonAppearanceDialog::buildEditorTab()
     c2Lay->addWidget(ufTitle);
 
     m_cmbUiFont = new QComboBox(c2);
-    m_cmbUiFont->addItem(tr("Auto — %1 (Default)").arg(MoonStyleManager::resolveUiFontFamily()), QString());
+    m_cmbUiFont->addItem(tr("Follow TeXstudio Settings (%1)").arg(MoonStyleManager::resolveUiFontFamily()), QString());
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     const QStringList allFams = QFontDatabase::families();
 #else
     const QStringList allFams = QFontDatabase().families();
 #endif
-    const QStringList quickUiFonts = {
+    const QStringList pinnedUiFonts = {
+        QStringLiteral("SF Pro Text"),
+        QStringLiteral("SF Pro Display"),
+        QStringLiteral("SF Pro"),
+        QStringLiteral("SF Pro Rounded"),
+        QStringLiteral("Inter"),
         QStringLiteral("VictorMono NF"),
         QStringLiteral("VictorMono NFP"),
         QStringLiteral("FiraCode NFP"),
@@ -1624,14 +1634,25 @@ QWidget *MoonAppearanceDialog::buildEditorTab()
         QStringLiteral("JetBrainsMono NF"),
         QStringLiteral("Segoe UI Variable"),
         QStringLiteral("Segoe UI"),
-        QStringLiteral("Consolas"),
     };
-    for (const QString &fam : quickUiFonts) {
-        if (allFams.contains(fam, Qt::CaseInsensitive)) {
-            m_cmbUiFont->addItem(fam, fam);
+    QSet<QString> addedFams;
+    for (const QString &cand : pinnedUiFonts) {
+        for (const QString &fam : allFams) {
+            if (fam.compare(cand, Qt::CaseInsensitive) == 0 && !addedFams.contains(fam)) {
+                m_cmbUiFont->addItem(fam, fam);
+                addedFams.insert(fam);
+            }
         }
     }
-    const int curFontIdx = qMax(0, m_cmbUiFont->findData(m_working.uiFontFamily));
+    m_cmbUiFont->insertSeparator(m_cmbUiFont->count());
+    for (const QString &fam : allFams) {
+        if (!addedFams.contains(fam)) {
+            m_cmbUiFont->addItem(fam, fam);
+            addedFams.insert(fam);
+        }
+    }
+    int curFontIdx = m_cmbUiFont->findData(m_working.uiFontFamily);
+    if (curFontIdx < 0) curFontIdx = 0;
     m_cmbUiFont->setCurrentIndex(curFontIdx);
     connect(m_cmbUiFont, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
         m_working.uiFontFamily = m_cmbUiFont->itemData(idx).toString();

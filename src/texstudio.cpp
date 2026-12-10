@@ -15032,6 +15032,10 @@ void Texstudio::applyMoonSettings(bool applyLayout)
     darkMode = !theme.isLight;
     ignoreSystemPalette = true;
 
+    if (m_moonSettings.uiFontFamily.isEmpty() && !configManager.interfaceFontFamily.isEmpty()) {
+        QApplication::setFont(QFont(configManager.interfaceFontFamily, configManager.interfaceFontSize));
+    }
+
     MoonStyleManager::applyAll(this, m_formats, m_moonSettings);
     configManager.setOption("Tools/ShowLogInCaseOfCompileError", m_moonSettings.autoOpenLogOnError);
 
