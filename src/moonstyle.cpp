@@ -714,6 +714,37 @@ QTabBar::tab:selected {
     border-right: 1px solid %HC_BORDER%;
     font-weight: 600;
 }
+QListView#MoonCompleterList {
+    background-color: %BG_DARK%;
+    color: %FG%;
+    border: 1px solid %BORDER%;
+    outline: none;
+    font-size: 12px;
+}
+QTabBar#MoonCompleterTabBar {
+    background-color: %BG_DARK%;
+    border: 1px solid %BORDER%;
+    border-top: none;
+}
+QTabBar#MoonCompleterTabBar::tab {
+    background-color: transparent;
+    color: %COMMENT%;
+    border: none;
+    border-bottom: 2px solid transparent;
+    padding: 3px 8px;
+    font-size: 10.5px;
+    margin-right: 1px;
+}
+QTabBar#MoonCompleterTabBar::tab:hover {
+    background-color: %BG_HIGHLIGHT%;
+    color: %FG%;
+}
+QTabBar#MoonCompleterTabBar::tab:selected {
+    background-color: %BG_SURF%;
+    color: %FG%;
+    border-bottom: 2px solid %BLUE%;
+    font-weight: 600;
+}
 QSplitter::handle {
     background-color: %BORDER%;
 }

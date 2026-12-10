@@ -744,7 +744,14 @@ public:
 	{
 	}
 
-	void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
+	QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+	{
+		QSize sz = QItemDelegate::sizeHint(option, index);
+		const int h = qMax(option.fontMetrics.height() + 4, 21);
+		return QSize(sz.width(), h);
+	}
+
+	void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
 	{
 		QVariant v = index.model()->data(index);
 		if (!v.isValid() || !v.canConvert<CompletionWord>()) return;
@@ -766,7 +773,7 @@ public:
 		plHolderColor.setAlpha(128);
 
         QRectF r = option.rect;
-		r.setLeft(r.left() + 2);
+		r.setLeft(r.left() + 6);
 		bool drawPlaceholder = !cw.placeHolders.empty();
 		QString firstLine = cw.lines[0];
 		if (!cw.getName().isEmpty()) {
@@ -774,26 +781,26 @@ public:
 			firstLine = cw.getName();
 		}
 		if (!drawPlaceholder)
-            painter->drawText(r, Qt::AlignLeft | Qt::AlignTop | Qt::TextSingleLine, firstLine);
+            painter->drawText(r, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, firstLine);
 		else {
             QFontMetricsF fmn(fNormal);
             QFontMetricsF fmi(fPlHolder);
 			int p = 0;
 			for (int i = 0; i < cw.placeHolders[0].size(); i++) {
 				QString temp = firstLine.mid(p, cw.placeHolders[0][i].offset - p);
-                painter->drawText(r, Qt::AlignLeft | Qt::AlignTop | Qt::TextSingleLine, temp);
+                painter->drawText(r, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, temp);
 				r.setLeft(r.left() + UtilsUi::getFmWidth(fmn, temp));
 				temp = firstLine.mid(cw.placeHolders[0][i].offset, cw.placeHolders[0][i].length);
 				painter->setFont(fPlHolder);
 				painter->setPen(plHolderColor);
-                painter->drawText(r, Qt::AlignLeft | Qt::AlignTop | Qt::TextSingleLine, temp);
+                painter->drawText(r, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, temp);
 				r.setLeft(r.left() + UtilsUi::getFmWidth(fmi, temp) + 1);
 				p = cw.placeHolders[0][i].offset + cw.placeHolders[0][i].length;
 				painter->setFont(fNormal);
 				painter->setPen(normalColor);
 				if (p > firstLine.length()) break;
 			}
-            painter->drawText(r, Qt::AlignLeft | Qt::AlignTop | Qt::TextSingleLine, firstLine.mid(p));
+            painter->drawText(r, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, firstLine.mid(p));
 		}
 	}
 };
@@ -1489,22 +1496,28 @@ LatexCompleter::LatexCompleter(const LatexParser &latexParser, QObject *p): QObj
 		                      QString("Please report it ASAP to the bug tracker on texstudio.sf.net and check if your computer is going to explode!\n") +
 		                      QString("(please report the bug *before* going to a safe place, you could rescue others)"), QMessageBox::Ok);
 	list = new QListView(qobject_cast<QWidget *>(parent()));
+	list->setObjectName(QStringLiteral("MoonCompleterList"));
 	listModel = new CompletionListModel(list);
     connect(list, SIGNAL(clicked(const QModelIndex&)) , this, SLOT(selectionChanged(const QModelIndex&)));
 	list->setModel(listModel);
 	list->setFocusPolicy(Qt::NoFocus);
 	list->setItemDelegate(new CompletionItemDelegate(list));
 	list->setAutoFillBackground(true);
+	list->setUniformItemSizes(true);
     editor = nullptr;
 	workingDir = "/";
     dirReader = nullptr;
     bibReader = nullptr;
     packageList = nullptr;
 	widget = new QWidget(qobject_cast<QWidget *>(parent()));
+	widget->setObjectName(QStringLiteral("MoonCompleterPopup"));
 	//widget->setAutoFillBackground(true);
 	QVBoxLayout *layout = new QVBoxLayout;
+	layout->setContentsMargins(0, 0, 0, 0);
 	layout->setSpacing(0);
 	tbAbove = new QTabBar();
+	tbAbove->setObjectName(QStringLiteral("MoonCompleterTabBar"));
+	tbAbove->setExpanding(false);
 	tbAbove->setShape(QTabBar::RoundedNorth);
 	tbAbove->addTab(tr("typical"));
 	tbAbove->addTab(tr("most used"));
@@ -1515,6 +1528,8 @@ LatexCompleter::LatexCompleter(const LatexParser &latexParser, QObject *p): QObj
 	tbAbove->hide();
 	layout->addWidget(list);
 	tbBelow = new QTabBar();
+	tbBelow->setObjectName(QStringLiteral("MoonCompleterTabBar"));
+	tbBelow->setExpanding(false);
 	tbBelow->setShape(QTabBar::RoundedSouth);
 	tbBelow->addTab(tr("typical"));
 	tbBelow->addTab(tr("most used"));
@@ -1673,24 +1688,24 @@ void LatexCompleter::setContextWords(const QSet<QString> &newwords, const QStrin
  */
 void LatexCompleter::adjustWidget()
 {
-	// adjust width
+	// adjust width & height to a compact, moderate popup size
 	int newWordMax = 0;
 	QFont f = QApplication::font();
 	f.setItalic(true);
 	QFontMetrics fm(f);
 	const QList<CompletionWord> &words = listModel->getWords();
-	for (int i = 0; i < words.size(); i++) {
+	const int scanLimit = qMin(words.size(), 60);
+	for (int i = 0; i < scanLimit; i++) {
 		if (words[i].lines.empty() || words[i].placeHolders.empty()) continue;
 		int temp = UtilsUi::getFmWidth(fm, words[i].lines[0]) + words[i].placeHolders[0].size() + 10;
 		if (temp > newWordMax) newWordMax = temp;
 	}
 	maxWordLen = newWordMax;
-    int width = qMax(400, maxWordLen);
-	QScrollBar *bar = list->verticalScrollBar();
-	if (bar && bar->isVisible()) {
-		width += bar->width() * 4;
-	}
-	widget->resize(width, 200);
+	int width = qBound(250, maxWordLen + 28, 360);
+	const int rowH = qMax(fm.height() + 4, 21);
+	const int visibleRows = qBound(1, words.size(), 7);
+	const int height = qBound(92, visibleRows * rowH + 28, 176);
+	widget->resize(width, height);
 
 	// adjust position
     QPointF offset;
