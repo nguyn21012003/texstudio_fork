@@ -791,6 +791,8 @@ protected:
     void onMoonFileClicked(const QModelIndex &index);
     void onMoonFileDoubleClicked(const QModelIndex &index);
     MoonSettings m_moonSettings;
+    MoonSettings m_appliedMoonSettings;
+    bool m_moonAppliedOnce = false;
     QTimer m_autoCompileTimer;
     bool m_pendingAutoCompile = false;
     bool m_moonZoomRestored = false;

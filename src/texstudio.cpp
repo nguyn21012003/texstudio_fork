@@ -12704,6 +12704,7 @@ void Texstudio::showStatusbar()
 		statusBar()->setVisible(act->isChecked());
 		configManager.setOption("View/ShowStatusbar", act->isChecked());
 		m_moonSettings.hideStatusBar = !act->isChecked();
+		m_appliedMoonSettings.hideStatusBar = m_moonSettings.hideStatusBar;
 		m_moonSettings.save(configManager.getSettings());
 	}
 }
@@ -14495,6 +14496,7 @@ void Texstudio::setupMoonTopBar()
     m_btnTopMenu->setIconSize(QSize(15, 15));
     connect(m_btnTopMenu, &QPushButton::toggled, this, [this](bool on) {
         m_moonSettings.hideMenuBar = !on;
+        m_appliedMoonSettings.hideMenuBar = m_moonSettings.hideMenuBar;
         if (menuBar()) {
             menuBar()->setVisible(on);
         }
@@ -15035,47 +15037,75 @@ void Texstudio::onMoonFileDoubleClicked(const QModelIndex &index)
 
 void Texstudio::applyMoonSettings(bool applyLayout)
 {
+    const bool forceAll = !m_moonAppliedOnce;
+    const bool themeChanged = forceAll || (m_appliedMoonSettings.themeId != m_moonSettings.themeId);
+    const bool autoLogChanged = forceAll || (m_appliedMoonSettings.autoOpenLogOnError != m_moonSettings.autoOpenLogOnError);
+    const bool statusBarChanged = forceAll || (m_appliedMoonSettings.hideStatusBar != m_moonSettings.hideStatusBar);
+    const bool minimalChanged = forceAll || (m_appliedMoonSettings.minimalUI != m_moonSettings.minimalUI);
+    const bool autoChanged = forceAll
+        || (m_appliedMoonSettings.autoCompile != m_moonSettings.autoCompile)
+        || (m_appliedMoonSettings.autoCompileDelayMs != m_moonSettings.autoCompileDelayMs);
+    const bool menuBarChanged = forceAll
+        || (m_appliedMoonSettings.hideMenuBar != m_moonSettings.hideMenuBar)
+        || minimalChanged;
+
     const MoonTheme theme = MoonStyleManager::themeById(m_moonSettings.themeId);
     darkMode = !theme.isLight;
     ignoreSystemPalette = true;
 
     if (m_moonSettings.uiFontFamily.isEmpty() && !configManager.interfaceFontFamily.isEmpty()) {
-        QApplication::setFont(QFont(configManager.interfaceFontFamily, configManager.interfaceFontSize));
+        const QFont curFont = QApplication::font();
+        if (curFont.family() != configManager.interfaceFontFamily
+                || curFont.pointSize() != configManager.interfaceFontSize) {
+            QApplication::setFont(QFont(configManager.interfaceFontFamily, configManager.interfaceFontSize));
+        }
     }
 
     MoonStyleManager::applyAll(this, m_formats, m_moonSettings);
-    configManager.setOption("Tools/ShowLogInCaseOfCompileError", m_moonSettings.autoOpenLogOnError);
 
-    if (symbolListModel) {
-        symbolListModel->setDarkmode(darkMode);
+    if (autoLogChanged) {
+        configManager.setOption("Tools/ShowLogInCaseOfCompileError", m_moonSettings.autoOpenLogOnError);
     }
 
-    if (m_formats) {
-        QList<QLineMarkType> &marks = QLineMarksInfoCenter::instance()->markTypes();
-        for (int i = 0; i < marks.size(); ++i) {
-            if (m_formats->format("line:" + marks[i].id).background.isValid()) {
-                marks[i].color = m_formats->format("line:" + marks[i].id).background;
+    if (themeChanged) {
+        if (symbolListModel) {
+            symbolListModel->setDarkmode(darkMode);
+        }
+
+        if (m_formats) {
+            QList<QLineMarkType> &marks = QLineMarksInfoCenter::instance()->markTypes();
+            for (int i = 0; i < marks.size(); ++i) {
+                if (m_formats->format("line:" + marks[i].id).background.isValid()) {
+                    marks[i].color = m_formats->format("line:" + marks[i].id).background;
+                }
             }
         }
     }
 
-    configManager.editorConfig->showcursorstate = !m_moonSettings.hideStatusBar;
-    if (m_moonSettings.minimalUI) {
-        configManager.editorConfig->showlinestate = false;
+    if (statusBarChanged || minimalChanged) {
+        configManager.editorConfig->showcursorstate = !m_moonSettings.hideStatusBar;
+        if (m_moonSettings.minimalUI) {
+            configManager.editorConfig->showlinestate = false;
+        }
     }
-    if (editors) {
+
+    if (editors && (themeChanged || statusBarChanged || minimalChanged)) {
         foreach (LatexEditorView *edView, editors->editors()) {
             if (!edView || !edView->editor) continue;
-            edView->updatePalette(qApp->palette());
-            edView->updatePanels();
-            if (edView->editor->document()) {
-                edView->editor->document()->markFormatCacheDirty();
+            if (themeChanged) {
+                edView->updatePalette(qApp->palette());
+                if (edView->editor->document()) {
+                    edView->editor->document()->markFormatCacheDirty();
+                }
+            }
+            if (statusBarChanged || minimalChanged) {
+                edView->updatePanels();
             }
             edView->editor->update();
         }
     }
 
-    if (statusBar()) {
+    if (statusBarChanged && statusBar()) {
         statusBar()->setVisible(!m_moonSettings.hideStatusBar);
         configManager.setOption("View/ShowStatusbar", !m_moonSettings.hideStatusBar);
         if (QAction *sbAct = getManagedAction("main/view/show/statusbar")) {
@@ -15085,34 +15115,39 @@ void Texstudio::applyMoonSettings(bool applyLayout)
     }
 
 #ifndef NO_POPPLER_PREVIEW
-    configManager.pdfDocumentConfig->autoHideToolbars = m_moonSettings.minimalUI;
-    for (PDFDocument *doc : PDFDocument::documentList()) {
-        if (!doc || !doc->embeddedMode) continue;
-        doc->setAutoHideToolbars(m_moonSettings.minimalUI);
-        if (doc->statusBar()) {
-            doc->statusBar()->setVisible(!m_moonSettings.hideStatusBar);
+    if (statusBarChanged || minimalChanged) {
+        configManager.pdfDocumentConfig->autoHideToolbars = m_moonSettings.minimalUI;
+        for (PDFDocument *doc : PDFDocument::documentList()) {
+            if (!doc || !doc->embeddedMode) continue;
+            doc->setAutoHideToolbars(m_moonSettings.minimalUI);
+            if (doc->statusBar()) {
+                doc->statusBar()->setVisible(!m_moonSettings.hideStatusBar);
+            }
         }
     }
 #endif
 
-    const int autoSecs = qMax(1, m_moonSettings.autoCompileDelayMs / 1000);
-    if (m_autoCompileAction) {
-        const QSignalBlocker blocker(m_autoCompileAction);
-        m_autoCompileAction->setChecked(m_moonSettings.autoCompile);
-        m_autoCompileAction->setText(m_moonSettings.autoCompile
-            ? tr("Auto Compile: ON (%1s)").arg(autoSecs)
-            : tr("Auto Compile (%1s)").arg(autoSecs));
+    if (autoChanged) {
+        const int autoSecs = qMax(1, m_moonSettings.autoCompileDelayMs / 1000);
+        if (m_autoCompileAction) {
+            const QSignalBlocker blocker(m_autoCompileAction);
+            m_autoCompileAction->setChecked(m_moonSettings.autoCompile);
+            m_autoCompileAction->setText(m_moonSettings.autoCompile
+                ? tr("Auto Compile: ON (%1s)").arg(autoSecs)
+                : tr("Auto Compile (%1s)").arg(autoSecs));
+        }
+        if (m_btnTopAuto) {
+            const QSignalBlocker blocker(m_btnTopAuto);
+            m_btnTopAuto->setChecked(m_moonSettings.autoCompile);
+            m_btnTopAuto->setText(tr("Auto · %1s").arg(autoSecs));
+        }
     }
-    if (m_btnTopAuto) {
-        const QSignalBlocker blocker(m_btnTopAuto);
-        m_btnTopAuto->setChecked(m_moonSettings.autoCompile);
-        m_btnTopAuto->setText(m_moonSettings.autoCompile
-            ? tr("Auto · %1s").arg(autoSecs)
-            : tr("Auto · %1s").arg(autoSecs));
-    }
-    refreshMoonTopBarIcons();
 
-    if (menuBar()) {
+    if (themeChanged || autoChanged) {
+        refreshMoonTopBarIcons();
+    }
+
+    if (menuBarChanged && menuBar()) {
         const bool showMenu = !m_moonSettings.minimalUI || !m_moonSettings.hideMenuBar;
         menuBar()->setVisible(showMenu);
         if (m_btnTopMenu) {
@@ -15120,7 +15155,9 @@ void Texstudio::applyMoonSettings(bool applyLayout)
             m_btnTopMenu->setChecked(showMenu);
         }
     }
-    syncMenuShortcutsToCentral();
+    if (applyLayout || menuBarChanged) {
+        syncMenuShortcutsToCentral();
+    }
 
     if (applyLayout) {
         if (m_moonTopBar) {
@@ -15205,6 +15242,9 @@ void Texstudio::applyMoonSettings(bool applyLayout)
             }
         }
     }
+
+    m_appliedMoonSettings = m_moonSettings;
+    m_moonAppliedOnce = true;
 }
 
 void Texstudio::openMoonAppearanceDialog()
@@ -15217,8 +15257,9 @@ void Texstudio::openMoonAppearanceDialog()
         applyMoonSettings(layoutChanged);
     });
     if (dlg.exec() == QDialog::Accepted) {
-        const bool layoutChanged = (before.minimalUI != dlg.settings().minimalUI);
-        m_moonSettings = dlg.settings();
+        const MoonSettings chosen = dlg.settings();
+        const bool layoutChanged = (m_moonSettings.minimalUI != chosen.minimalUI);
+        m_moonSettings = chosen;
         m_moonSettings.save(configManager.getSettings());
         applyMoonSettings(layoutChanged);
     } else {

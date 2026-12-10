@@ -177,6 +177,7 @@ private:
     MoonSettings m_original;
     MoonSettings m_working;
 
+    QTimer *m_glassDebounceTimer = nullptr;
     QTabWidget *m_tabs = nullptr;
     QMap<QString, MoonThemeCard *> m_cards;
 

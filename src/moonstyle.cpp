@@ -27,8 +27,10 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSettings>
+#include <QSignalBlocker>
 #include <QSlider>
 #include <QTabWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #ifdef Q_OS_WIN
@@ -244,6 +246,8 @@ MoonTheme MoonStyleManager::themeById(const QString &id)
 
 QString MoonStyleManager::resolveMonoFontFamily()
 {
+    static QString cached;
+    if (!cached.isEmpty()) return cached;
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     const QStringList installed = QFontDatabase::families();
 #else
@@ -258,10 +262,12 @@ QString MoonStyleManager::resolveMonoFontFamily()
     };
     for (const QString &cand : candidates) {
         if (installed.contains(cand, Qt::CaseInsensitive)) {
-            return cand;
+            cached = cand;
+            return cached;
         }
     }
-    return QStringLiteral("Consolas");
+    cached = QStringLiteral("Consolas");
+    return cached;
 }
 
 QString MoonStyleManager::resolveUiFontFamily(const QString &preferred)
@@ -1154,54 +1160,90 @@ void MoonStyleManager::applyWindowBackdrop(QMainWindow *win, const MoonSettings 
 
 void MoonStyleManager::applyAll(QMainWindow *win, QFormatScheme *scheme, const MoonSettings &settings)
 {
+    static QString s_lastQssKey;
+    static QString s_lastThemeId;
+    static QString s_lastBackdropKey;
+    static int s_lastBgAlpha = -1;
+
     const MoonTheme t = themeById(settings.themeId);
     const QString mono = resolveMonoFontFamily();
     const QString uiFont = resolveUiFontFamily(settings.uiFontFamily);
 
-    if (qApp) {
+    const QString qssKey = QStringLiteral("%1|%2|%3|%4|%5")
+        .arg(t.id, mono, uiFont)
+        .arg(settings.blurMode)
+        .arg(settings.blurMode > 0 ? settings.glassOpacity : 100);
+    const bool qssChanged = (qssKey != s_lastQssKey) || (qApp && qApp->styleSheet().isEmpty());
+    const bool themeChanged = (t.id != s_lastThemeId);
+
+    if (qApp && qssChanged) {
+        s_lastQssKey = qssKey;
         if (!settings.uiFontFamily.isEmpty()) {
             QFont appFont = qApp->font();
-            appFont.setFamily(uiFont);
-            qApp->setFont(appFont);
+            if (appFont.family() != uiFont) {
+                appFont.setFamily(uiFont);
+                qApp->setFont(appFont);
+            }
         }
         qApp->setStyleSheet(buildStyleSheet(t, mono, uiFont, settings.blurMode, settings.glassOpacity));
-        QPalette pal = qApp->palette();
-        pal.setColor(QPalette::Window, QColor(t.bg));
-        pal.setColor(QPalette::WindowText, QColor(t.fg));
-        pal.setColor(QPalette::Base, QColor(t.bg));
-        pal.setColor(QPalette::AlternateBase, QColor(t.bgDark));
-        pal.setColor(QPalette::Text, QColor(t.fg));
-        pal.setColor(QPalette::Button, QColor(t.bgCard));
-        pal.setColor(QPalette::ButtonText, QColor(t.fg));
-        pal.setColor(QPalette::Highlight, QColor(t.bgVisual));
-        pal.setColor(QPalette::HighlightedText, QColor(t.fg));
-        pal.setColor(QPalette::ToolTipBase, QColor(t.bgDark));
-        pal.setColor(QPalette::ToolTipText, QColor(t.fg));
-        qApp->setPalette(pal);
-    }
-
-    applyThemeToFormatScheme(scheme, t);
-    if (!QEditor::editors().isEmpty()) {
-        QDocument::setBaseFont(QDocument::baseFont(), true);
-    }
-
-    QEditor::setSmoothCursorEnabled(settings.smoothCursor);
-    QEditor::setSmoothCaretColor(t.highContrast ? QColor(t.fg) : QColor(t.cyan));
-    QEditor::setBackgroundAlpha(settings.blurMode > 0 ? qBound(60, qRound(255.0 * settings.glassOpacity / 100.0), 245) : 255);
-    QLineNumberPanel::setLineNumberMode(settings.lineNumberMode);
-
-    for (QEditor *ed : QEditor::editors()) {
-        if (!ed) continue;
-        if (ed->document()) {
-            ed->document()->markFormatCacheDirty();
-            ed->document()->markViewDirty();
+        if (themeChanged) {
+            QPalette pal = qApp->palette();
+            pal.setColor(QPalette::Window, QColor(t.bg));
+            pal.setColor(QPalette::WindowText, QColor(t.fg));
+            pal.setColor(QPalette::Base, QColor(t.bg));
+            pal.setColor(QPalette::AlternateBase, QColor(t.bgDark));
+            pal.setColor(QPalette::Text, QColor(t.fg));
+            pal.setColor(QPalette::Button, QColor(t.bgCard));
+            pal.setColor(QPalette::ButtonText, QColor(t.fg));
+            pal.setColor(QPalette::Highlight, QColor(t.bgVisual));
+            pal.setColor(QPalette::HighlightedText, QColor(t.fg));
+            pal.setColor(QPalette::ToolTipBase, QColor(t.bgDark));
+            pal.setColor(QPalette::ToolTipText, QColor(t.fg));
+            qApp->setPalette(pal);
         }
-        ed->viewport()->update();
-        ed->update();
+    }
+
+    if (themeChanged) {
+        s_lastThemeId = t.id;
+        applyThemeToFormatScheme(scheme, t);
+        QEditor::setSmoothCaretColor(t.highContrast ? QColor(t.fg) : QColor(t.cyan));
+        for (QEditor *ed : QEditor::editors()) {
+            if (!ed) continue;
+            if (ed->document()) {
+                ed->document()->markFormatCacheDirty();
+                ed->document()->markViewDirty();
+            }
+            ed->viewport()->update();
+            ed->update();
+        }
+    }
+
+    if (QEditor::isSmoothCursorEnabled() != settings.smoothCursor) {
+        QEditor::setSmoothCursorEnabled(settings.smoothCursor);
+    }
+    const int targetBgAlpha = settings.blurMode > 0 ? qBound(60, qRound(255.0 * settings.glassOpacity / 100.0), 245) : 255;
+    if (targetBgAlpha != s_lastBgAlpha) {
+        s_lastBgAlpha = targetBgAlpha;
+        QEditor::setBackgroundAlpha(targetBgAlpha);
+    }
+    if (QLineNumberPanel::lineNumberMode() != settings.lineNumberMode) {
+        QLineNumberPanel::setLineNumberMode(settings.lineNumberMode);
     }
 
     if (win) {
-        applyWindowBackdrop(win, settings);
+        const QString backdropKey = QStringLiteral("%1|%2|%3")
+            .arg(t.isLight ? 1 : 0)
+            .arg(settings.blurMode)
+            .arg(settings.blurMode > 0 ? settings.glassOpacity : 100);
+        if (backdropKey != s_lastBackdropKey) {
+            s_lastBackdropKey = backdropKey;
+            applyWindowBackdrop(win, settings);
+        } else {
+            const qreal targetOpacity = qBound(50, settings.opacity, 100) / 100.0;
+            if (!qFuzzyCompare(win->windowOpacity(), targetOpacity)) {
+                win->setWindowOpacity(targetOpacity);
+            }
+        }
     }
 }
 
@@ -1494,6 +1536,13 @@ MoonAppearanceDialog::MoonAppearanceDialog(QMainWindow *parentWin, QFormatScheme
     setWindowTitle(tr("MoonStyle — Themes, Editor & Opacity"));
     resize(840, 580);
 
+    m_glassDebounceTimer = new QTimer(this);
+    m_glassDebounceTimer->setSingleShot(true);
+    m_glassDebounceTimer->setInterval(120);
+    connect(m_glassDebounceTimer, &QTimer::timeout, this, [this]() {
+        emit liveSettingsChanged(m_working);
+    });
+
     auto *lay = new QVBoxLayout(this);
     lay->setContentsMargins(14, 14, 14, 14);
     lay->setSpacing(10);
@@ -1772,11 +1821,11 @@ QWidget *MoonAppearanceDialog::buildEditorTab()
 
 void MoonAppearanceDialog::onThemeClicked(const QString &themeId)
 {
+    if (m_working.themeId == themeId) return;
     m_working.themeId = themeId;
     for (auto it = m_cards.cbegin(); it != m_cards.cend(); ++it) {
         it.value()->setSelected(it.key() == themeId);
     }
-    MoonStyleManager::applyAll(m_parentWin, m_scheme, m_working);
     emit liveSettingsChanged(m_working);
 }
 
@@ -1787,7 +1836,6 @@ void MoonAppearanceDialog::onOpacityChanged(int val)
     if (m_parentWin) {
         m_parentWin->setWindowOpacity(val / 100.0);
     }
-    emit liveSettingsChanged(m_working);
 }
 
 void MoonAppearanceDialog::onGlassOpacityChanged(int val)
@@ -1796,14 +1844,15 @@ void MoonAppearanceDialog::onGlassOpacityChanged(int val)
     if (m_lblGlassOpacity) {
         m_lblGlassOpacity->setText(QStringLiteral("%1%").arg(val));
     }
-    emit liveSettingsChanged(m_working);
+    if (m_glassDebounceTimer) {
+        m_glassDebounceTimer->start();
+    }
 }
 
 void MoonAppearanceDialog::onDelayChanged(int val)
 {
     m_working.autoCompileDelayMs = val * 1000;
     m_lblDelay->setText(QStringLiteral("%1s").arg(val));
-    emit liveSettingsChanged(m_working);
 }
 
 void MoonAppearanceDialog::onResetCurrentTab()
@@ -1811,6 +1860,19 @@ void MoonAppearanceDialog::onResetCurrentTab()
     if (m_tabs->currentIndex() == 0) {
         onThemeClicked(QStringLiteral("tokyonight_moon"));
     } else {
+        if (m_glassDebounceTimer) m_glassDebounceTimer->stop();
+        const QSignalBlocker b1(m_chkMinimalUI);
+        const QSignalBlocker b2(m_chkHideStatusBar);
+        const QSignalBlocker b3(m_chkHideMenuBar);
+        const QSignalBlocker b4(m_chkSmoothCursor);
+        const QSignalBlocker b5(m_chkAutoOpenLog);
+        const QSignalBlocker b6(m_cmbUiFont);
+        const QSignalBlocker b7(m_cmbLineNumbers);
+        const QSignalBlocker b8(m_cmbBlurMode);
+        const QSignalBlocker b9(m_sliderGlassOpacity);
+        const QSignalBlocker b10(m_sliderOpacity);
+        const QSignalBlocker b11(m_sliderDelay);
+
         m_chkMinimalUI->setChecked(true);
         m_chkHideStatusBar->setChecked(true);
         m_chkHideMenuBar->setChecked(true);
@@ -1820,19 +1882,37 @@ void MoonAppearanceDialog::onResetCurrentTab()
         m_cmbLineNumbers->setCurrentIndex(0);
         m_cmbBlurMode->setCurrentIndex(0);
         m_sliderGlassOpacity->setValue(78);
+        m_sliderGlassOpacity->setEnabled(false);
+        m_lblGlassOpacity->setText(QStringLiteral("78%"));
         m_sliderOpacity->setValue(100);
+        m_lblOpacity->setText(QStringLiteral("100%"));
         m_sliderDelay->setValue(10);
+        m_lblDelay->setText(QStringLiteral("10s"));
+
+        m_working.minimalUI = true;
+        m_working.hideStatusBar = true;
+        m_working.hideMenuBar = true;
+        m_working.smoothCursor = true;
+        m_working.autoOpenLogOnError = false;
+        m_working.uiFontFamily.clear();
+        m_working.lineNumberMode = 0;
+        m_working.blurMode = 0;
+        m_working.glassOpacity = 78;
+        m_working.opacity = 100;
+        m_working.autoCompileDelayMs = 10000;
+        emit liveSettingsChanged(m_working);
     }
 }
 
 void MoonAppearanceDialog::onCancel()
 {
-    MoonStyleManager::applyAll(m_parentWin, m_scheme, m_original);
+    if (m_glassDebounceTimer) m_glassDebounceTimer->stop();
     reject();
 }
 
 void MoonAppearanceDialog::onSave()
 {
+    if (m_glassDebounceTimer) m_glassDebounceTimer->stop();
     m_working.minimalUI = m_chkMinimalUI->isChecked();
     m_working.hideStatusBar = m_chkHideStatusBar->isChecked();
     m_working.hideMenuBar = m_chkHideMenuBar->isChecked();
@@ -1844,6 +1924,5 @@ void MoonAppearanceDialog::onSave()
     m_working.glassOpacity = m_sliderGlassOpacity->value();
     m_working.opacity = m_sliderOpacity->value();
     m_working.autoCompileDelayMs = m_sliderDelay->value() * 1000;
-    MoonStyleManager::applyAll(m_parentWin, m_scheme, m_working);
     accept();
 }
