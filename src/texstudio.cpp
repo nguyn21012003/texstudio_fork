@@ -7042,7 +7042,7 @@ void Texstudio::endRunningCommand(const QString &commandMain, bool latex, bool p
 	setStatusMessageProcess(QString(" %1 ").arg(tr("Ready")));
 	if (m_btnTopStatus) {
 		const MoonTheme t = MoonStyleManager::themeById(m_moonSettings.themeId);
-		m_btnTopStatus->setIcon(MoonStyleManager::makeIcon(QStringLiteral("dot"), t.green, 12));
+		m_btnTopStatus->setIcon(MoonStyleManager::makeIcon(QStringLiteral("check-circle"), t.green, 14));
 		m_btnTopStatus->setText(tr("Ready"));
 	}
 	if (m_btnTopStop) {
@@ -14560,7 +14560,7 @@ void Texstudio::setupMoonTopBar()
     });
 
     m_btnTopStatus = makeBtn(tr("Ready"), tr("Click to toggle Output / Log panel"), QStringLiteral("MoonStatusBtn"));
-    m_btnTopStatus->setIconSize(QSize(12, 12));
+    m_btnTopStatus->setIconSize(QSize(14, 14));
     connect(m_btnTopStatus, &QPushButton::clicked, this, [this]() {
         if (outputView) {
             outputView->toggleViewAction()->trigger();
