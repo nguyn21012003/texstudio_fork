@@ -472,6 +472,7 @@ public:
 
 	void setStateEnlarged(bool state);
     void updateIcons();
+    void applyMoonPdfIcons();
 
 protected:
 	virtual void changeEvent(QEvent *event);

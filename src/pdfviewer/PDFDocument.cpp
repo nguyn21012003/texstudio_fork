@@ -49,6 +49,7 @@
 
 #include "pdfsplittool.h"
 #include "filedialog.h"
+#include "moonstyle.h"
 
 //#include "GlobalParams.h"
 
@@ -3514,6 +3515,7 @@ void PDFDocument::init(bool embedded)
 	buttonZoomIn->setToolTip(tr("Zoom In"));
 	statusBar()->addPermanentWidget(buttonZoomIn);
 	connect(buttonZoomIn, SIGNAL(clicked()), actionZoom_In, SLOT(trigger()));
+	applyMoonPdfIcons();
 
 	QSplitter *vSplitter = new MiniSplitter(Qt::Vertical);
 
@@ -4138,6 +4140,46 @@ void PDFDocument::updateIcons()
     loadSyncIcons();
     tbCursorFollowsScrolling->setIcon(actionCursor_follows_scrolling->icon());
     tbScrollingFollowsCursor->setIcon(actionScrolling_follows_cursor->icon());
+    applyMoonPdfIcons();
+}
+
+/*!
+ * \brief replace toolbar icons with thin monochrome Texifier-style icons
+ */
+void PDFDocument::applyMoonPdfIcons()
+{
+    const QString c = QApplication::palette().color(QPalette::WindowText).name();
+    const int s = 16;
+    auto ic = [&](const char *n) { return MoonStyleManager::makeIcon(QString::fromLatin1(n), c, s); };
+    actionMagnify->setIcon(ic("pdf-magnify"));
+    actionScroll->setIcon(ic("pdf-hand"));
+    actionSelect_Text->setIcon(ic("pdf-cursor"));
+    actionFirst_Page->setIcon(ic("pdf-first"));
+    actionBack->setIcon(ic("pdf-back"));
+    actionPrevious_Page->setIcon(ic("pdf-prev"));
+    actionNext_Page->setIcon(ic("pdf-next"));
+    actionForward->setIcon(ic("pdf-forward"));
+    actionLast_Page->setIcon(ic("pdf-last"));
+    actionZoom_In->setIcon(ic("pdf-zoom-in"));
+    actionZoom_Out->setIcon(ic("pdf-zoom-out"));
+    actionActual_Size->setIcon(ic("pdf-actual"));
+    actionFit_to_Width->setIcon(ic("pdf-fit-width"));
+    actionFit_to_Text_Width->setIcon(ic("pdf-fit-text"));
+    actionFit_to_Window->setIcon(ic("pdf-fit-page"));
+    actionExternalViewer->setIcon(ic("pdf-external"));
+    actionEnlargeViewer->setIcon(ic("pdf-enlarge"));
+    actionShrinkViewer->setIcon(ic("pdf-shrink"));
+    actionAutoHideToolbars->setIcon(ic("pdf-hide-toolbars"));
+    actionToggleEmbedded->setIcon(ic(embeddedMode ? "pdf-windowed" : "pdf-embedded"));
+    actionClose->setIcon(ic("pdf-close"));
+    QIcon src = ic("pdf-sync-source");
+    actionCursor_follows_scrolling->setIcon(src);
+    QIcon view = ic("pdf-sync-viewer");
+    actionScrolling_follows_cursor->setIcon(view);
+    if (tbCursorFollowsScrolling) tbCursorFollowsScrolling->setIcon(src);
+    if (tbScrollingFollowsCursor) tbScrollingFollowsCursor->setIcon(view);
+    if (buttonZoomOut) buttonZoomOut->setIcon(ic("pdf-zoom-out"));
+    if (buttonZoomIn) buttonZoomIn->setIcon(ic("pdf-zoom-in"));
 }
 
 /*!

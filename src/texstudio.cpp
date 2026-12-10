@@ -14595,9 +14595,11 @@ void Texstudio::refreshMoonTopBarIcons()
     if (m_btnTopTypeset) m_btnTopTypeset->setIcon(MoonStyleManager::makeIcon(QStringLiteral("play"), QStringLiteral("#ffffff"), 13));
     if (m_btnTopStop)    m_btnTopStop->setIcon(MoonStyleManager::makeIcon(QStringLiteral("stop"), t.red, 13));
     if (m_btnTopAuto)    m_btnTopAuto->setIcon(MoonStyleManager::makeIcon(QStringLiteral("auto"), m_moonSettings.autoCompile ? t.green : muted, 13));
-    if (m_btnTopStatus)  m_btnTopStatus->setIcon(MoonStyleManager::makeIcon(QStringLiteral("dot"), buildManager.busyRunningCommands() ? t.yellow : t.green, 12));
-    if (m_btnTopPdf)     m_btnTopPdf->setIcon(MoonStyleManager::makeIcon(QStringLiteral("folder-reveal"), muted, 14));
-    if (m_btnTopThemes)  m_btnTopThemes->setIcon(MoonStyleManager::makeIcon(QStringLiteral("themes"), muted, 14));
+    if (m_btnTopStatus)  m_btnTopStatus->setIcon(buildManager.busyRunningCommands()
+                             ? MoonStyleManager::makeIcon(QStringLiteral("dot"), t.yellow, 12)
+                             : MoonStyleManager::makeIcon(QStringLiteral("check-circle"), t.green, 14));
+    if (m_btnTopPdf)     m_btnTopPdf->setIcon(MoonStyleManager::makeIcon(QStringLiteral("share"), muted, 15));
+    if (m_btnTopThemes)  m_btnTopThemes->setIcon(MoonStyleManager::makeIcon(QStringLiteral("sliders"), muted, 15));
     if (m_btnFilesUp)    m_btnFilesUp->setIcon(MoonStyleManager::makeIcon(QStringLiteral("up"), muted, 13));
 }
 
@@ -15146,6 +15148,13 @@ void Texstudio::applyMoonSettings(bool applyLayout)
     if (themeChanged || autoChanged) {
         refreshMoonTopBarIcons();
     }
+#ifndef NO_POPPLER_PREVIEW
+    if (themeChanged) {
+        for (PDFDocument *doc : PDFDocument::documentList()) {
+            if (doc) doc->applyMoonPdfIcons();
+        }
+    }
+#endif
 
     if (menuBarChanged && menuBar()) {
         const bool showMenu = !m_moonSettings.minimalUI || !m_moonSettings.hideMenuBar;

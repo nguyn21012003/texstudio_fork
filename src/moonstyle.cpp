@@ -363,11 +363,72 @@ QIcon MoonStyleManager::makeIcon(const QString &name, const QString &colorHex, i
             "<path d='M3.5 6.5A2 2 0 0 1 5.5 4.5h4.2l1.8 2.2h7a2 2 0 0 1 2 2v8.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z'/>"
             "<polyline points='11.5 11.5 15 11.5 15 15'/>"
             "<line x1='9.5' y1='17' x2='15' y2='11.5'/>");
+    } else if (name == QLatin1String("share")) {
+        body = QStringLiteral(
+            "<path d='M8 9.5H6.5a1.5 1.5 0 0 0-1.5 1.5v8a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H16'/>"
+            "<polyline points='8.5 6 12 2.5 15.5 6'/>"
+            "<line x1='12' y1='3' x2='12' y2='14'/>");
+    } else if (name == QLatin1String("sliders")) {
+        body = QStringLiteral(
+            "<line x1='6' y1='3.5' x2='6' y2='20.5'/><line x1='12' y1='3.5' x2='12' y2='20.5'/><line x1='18' y1='3.5' x2='18' y2='20.5'/>"
+            "<line x1='4' y1='15' x2='8' y2='15'/><line x1='10' y1='8' x2='14' y2='8'/><line x1='16' y1='13' x2='20' y2='13'/>");
+    } else if (name == QLatin1String("check-circle")) {
+        body = QStringLiteral(
+            "<circle cx='12' cy='12' r='8.5'/>"
+            "<polyline points='8.2 12.3 10.9 15 15.9 9.6'/>");
+    } else if (name == QLatin1String("pdf-zoom-in") || name == QLatin1String("pdf-zoom-out") || name == QLatin1String("pdf-magnify")) {
+        body = QStringLiteral("<circle cx='10.5' cy='10.5' r='6.5'/><line x1='15.3' y1='15.3' x2='20.5' y2='20.5'/>");
+        if (name != QLatin1String("pdf-magnify")) body += QStringLiteral("<line x1='7.8' y1='10.5' x2='13.2' y2='10.5'/>");
+        if (name == QLatin1String("pdf-zoom-in")) body += QStringLiteral("<line x1='10.5' y1='7.8' x2='10.5' y2='13.2'/>");
+    } else if (name == QLatin1String("pdf-hand")) {
+        body = QStringLiteral(
+            "<path d='M8 12V5.5a1.5 1.5 0 0 1 3 0V11'/><path d='M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5'/>"
+            "<path d='M14 10.5V5.5a1.5 1.5 0 0 1 3 0V14a6.5 6.5 0 0 1-6.5 6.5h-.5a6 6 0 0 1-4.6-2.2L3.6 15a1.6 1.6 0 0 1 2.5-2L8 15'/>");
+    } else if (name == QLatin1String("pdf-cursor")) {
+        body = QStringLiteral("<polygon points='6 3.5 6 18.5 10 14.5 13 20.5 15.2 19.4 12.3 13.6 18 13.6 6 3.5'/>");
+    } else if (name == QLatin1String("pdf-first")) {
+        body = QStringLiteral("<polyline points='12.5 6 6.5 12 12.5 18'/><polyline points='18.5 6 12.5 12 18.5 18'/>");
+    } else if (name == QLatin1String("pdf-last")) {
+        body = QStringLiteral("<polyline points='5.5 6 11.5 12 5.5 18'/><polyline points='11.5 6 17.5 12 11.5 18'/>");
+    } else if (name == QLatin1String("pdf-prev")) {
+        body = QStringLiteral("<polyline points='15 5.5 8.5 12 15 18.5'/>");
+    } else if (name == QLatin1String("pdf-next")) {
+        body = QStringLiteral("<polyline points='9 5.5 15.5 12 9 18.5'/>");
+    } else if (name == QLatin1String("pdf-back")) {
+        body = QStringLiteral("<polyline points='9 14.5 4.5 10 9 5.5'/><path d='M4.5 10h10a5 5 0 0 1 0 10H11'/>");
+    } else if (name == QLatin1String("pdf-forward")) {
+        body = QStringLiteral("<polyline points='15 14.5 19.5 10 15 5.5'/><path d='M19.5 10h-10a5 5 0 0 0 0 10H13'/>");
+    } else if (name == QLatin1String("pdf-actual")) {
+        body = QStringLiteral("<rect x='3.5' y='5' width='17' height='14' rx='2'/><line x1='8' y1='9.5' x2='8' y2='14.5'/><line x1='16' y1='9.5' x2='16' y2='14.5'/><line x1='12' y1='10.5' x2='12' y2='10.6'/><line x1='12' y1='13.5' x2='12' y2='13.6'/>");
+    } else if (name == QLatin1String("pdf-fit-width")) {
+        body = QStringLiteral("<rect x='3.5' y='4.5' width='17' height='15' rx='2'/><polyline points='8 9.5 5.8 12 8 14.5'/><polyline points='16 9.5 18.2 12 16 14.5'/><line x1='6' y1='12' x2='18' y2='12'/>");
+    } else if (name == QLatin1String("pdf-fit-text")) {
+        body = QStringLiteral("<rect x='5.5' y='3.5' width='13' height='17' rx='2'/><line x1='8.5' y1='8' x2='15.5' y2='8'/><line x1='8.5' y1='11.5' x2='15.5' y2='11.5'/><line x1='8.5' y1='15' x2='13' y2='15'/>");
+    } else if (name == QLatin1String("pdf-fit-page")) {
+        body = QStringLiteral("<polyline points='4 9 4 4 9 4'/><polyline points='15 4 20 4 20 9'/><polyline points='20 15 20 20 15 20'/><polyline points='9 20 4 20 4 15'/><rect x='8' y='8' width='8' height='8' rx='1'/>");
+    } else if (name == QLatin1String("pdf-external")) {
+        body = QStringLiteral("<path d='M18 13.5v5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6h5'/><polyline points='14.5 3.5 20.5 3.5 20.5 9.5'/><line x1='10.5' y1='13.5' x2='20.5' y2='3.5'/>");
+    } else if (name == QLatin1String("pdf-enlarge")) {
+        body = QStringLiteral("<polyline points='14.5 3.5 20.5 3.5 20.5 9.5'/><polyline points='9.5 20.5 3.5 20.5 3.5 14.5'/><line x1='20.5' y1='3.5' x2='14' y2='10'/><line x1='3.5' y1='20.5' x2='10' y2='14'/>");
+    } else if (name == QLatin1String("pdf-shrink")) {
+        body = QStringLiteral("<polyline points='4 14 10 14 10 20'/><polyline points='20 10 14 10 14 4'/><line x1='14' y1='10' x2='20.5' y2='3.5'/><line x1='3.5' y1='20.5' x2='10' y2='14'/>");
+    } else if (name == QLatin1String("pdf-hide-toolbars")) {
+        body = QStringLiteral("<rect x='3.5' y='4.5' width='17' height='15' rx='2'/><line x1='3.5' y1='9' x2='20.5' y2='9'/><polyline points='9.5 13 12 15.5 14.5 13'/>");
+    } else if (name == QLatin1String("pdf-windowed")) {
+        body = QStringLiteral("<rect x='7.5' y='3.5' width='13' height='11' rx='1.8'/><path d='M16.5 17.5v1a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5V10A1.5 1.5 0 0 1 5 8.5h1'/>");
+    } else if (name == QLatin1String("pdf-embedded")) {
+        body = QStringLiteral("<rect x='3.5' y='4.5' width='17' height='15' rx='2'/><line x1='12' y1='4.5' x2='12' y2='19.5'/>");
+    } else if (name == QLatin1String("pdf-close")) {
+        body = QStringLiteral("<line x1='6.5' y1='6.5' x2='17.5' y2='17.5'/><line x1='17.5' y1='6.5' x2='6.5' y2='17.5'/>");
+    } else if (name == QLatin1String("pdf-sync-source")) {
+        body = QStringLiteral("<polyline points='8.5 7.5 4 12 8.5 16.5'/><polyline points='15.5 7.5 20 12 15.5 16.5'/><line x1='13.2' y1='5' x2='10.8' y2='19'/>");
+    } else if (name == QLatin1String("pdf-sync-viewer")) {
+        body = QStringLiteral("<path d='M14 3.5H7a1.5 1.5 0 0 0-1.5 1.5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8Z'/><polyline points='14 3.5 14 8 18.5 8'/><polyline points='9.5 14 12 16.5 14.5 14'/><line x1='12' y1='10.5' x2='12' y2='16.5'/>");
     }
 
     const QByteArray svg = QStringLiteral(
         "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' "
-        "stroke='%1' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'>%2</svg>")
+        "stroke='%1' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'>%2</svg>")
         .arg(colorHex, body)
         .toUtf8();
 
@@ -675,9 +736,9 @@ QToolButton:hover {
     color: %FG%;
 }
 QToolButton:checked {
-    background-color: %BG_VISUAL%;
-    border: 1px solid %GREEN%;
-    color: %GREEN%;
+    background-color: %BG_HIGHLIGHT%;
+    border: 1px solid %HC_BORDER%;
+    color: %FG%;
 }
 QStatusBar {
     background-color: %BG_DARK%;
