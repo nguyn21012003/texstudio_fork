@@ -56,6 +56,7 @@ void MoonSettings::load(QSettings *settings)
     hideMenuBar = settings->value(QStringLiteral("MoonStyle/HideMenuBar"), true).toBool();
     sidebarVisible = settings->value(QStringLiteral("MoonStyle/SidebarVisible"), true).toBool();
     sidebarWidth = qBound(160, settings->value(QStringLiteral("MoonStyle/SidebarWidth"), 240).toInt(), 520);
+    editorZoomOffset = qBound(-10, settings->value(QStringLiteral("MoonStyle/EditorZoomOffset"), 0).toInt(), 30);
     sidebarSplitterState = settings->value(QStringLiteral("MoonStyle/SidebarSplitterState")).toByteArray();
 }
 
@@ -77,6 +78,7 @@ void MoonSettings::save(QSettings *settings) const
     settings->setValue(QStringLiteral("MoonStyle/HideMenuBar"), hideMenuBar);
     settings->setValue(QStringLiteral("MoonStyle/SidebarVisible"), sidebarVisible);
     settings->setValue(QStringLiteral("MoonStyle/SidebarWidth"), sidebarWidth);
+    settings->setValue(QStringLiteral("MoonStyle/EditorZoomOffset"), editorZoomOffset);
     settings->setValue(QStringLiteral("MoonStyle/SidebarSplitterState"), sidebarSplitterState);
 }
 

@@ -57,6 +57,7 @@ struct MoonSettings {
     bool hideMenuBar = true;
     bool sidebarVisible = true;
     int sidebarWidth = 240;
+    int editorZoomOffset = 0;
     QByteArray sidebarSplitterState;
 
     void load(QSettings *settings);

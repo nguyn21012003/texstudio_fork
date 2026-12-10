@@ -2185,6 +2185,10 @@ void Texstudio::configureNewEditorView(LatexEditorView *edit)
     connect(edit->editor, SIGNAL(redoAvailable(bool)), this, SLOT(updateUndoRedoStatus()));
     connect(edit->editor->document(), SIGNAL(lineEndingChanged(int)), this, SLOT(newDocumentLineEnding()));
     connect(edit->editor->document(), SIGNAL(contentsChanged()), this, SLOT(onEditorTextChangedForAutoCompile()));
+    if (!m_moonZoomRestored && m_moonSettings.editorZoomOffset != 0) {
+        m_moonZoomRestored = true;
+        QDocument::setFontSizeModifier(m_moonSettings.editorZoomOffset, true);
+    }
     connect(edit->editor, SIGNAL(cursorPositionChanged()), this, SLOT(cursorPositionChanged()));
     connect(edit->editor, SIGNAL(cursorHovered()), this, SLOT(cursorHovered()));
     connect(edit->editor, SIGNAL(emitWordDoubleClicked()), this, SLOT(cursorHovered()));
@@ -5041,6 +5045,7 @@ void Texstudio::saveSettings(const QString &configName)
         if (m_moonSidebarSplitter) {
             m_moonSettings.sidebarSplitterState = m_moonSidebarSplitter->saveState();
         }
+        m_moonSettings.editorZoomOffset = QDocument::fontSizeModifier();
         m_moonSettings.save(configManager.getSettings());
 
 		if (!ConfigManager::dontRestoreSession) { // don't save session when using --no-restore as this is used for single doc handling

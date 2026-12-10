@@ -793,6 +793,7 @@ protected:
     MoonSettings m_moonSettings;
     QTimer m_autoCompileTimer;
     bool m_pendingAutoCompile = false;
+    bool m_moonZoomRestored = false;
     QAction *m_autoCompileAction = nullptr;
     QWidget *m_moonCentralContainer = nullptr;
     QFrame *m_moonTopBar = nullptr;
