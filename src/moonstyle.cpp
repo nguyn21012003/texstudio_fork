@@ -419,6 +419,9 @@ QMainWindow::separator {
 }
 QWidget {
     color: %FG%;
+}
+QMenuBar, QMenu, QDialog, QLabel, QPushButton, QToolButton,
+QComboBox, QCheckBox, QLineEdit, QSpinBox, QToolTip {
     font-family: "%UI_FONT%", "Segoe UI", sans-serif;
 }
 QAbstractScrollArea {
@@ -1176,6 +1179,9 @@ void MoonStyleManager::applyAll(QMainWindow *win, QFormatScheme *scheme, const M
     }
 
     applyThemeToFormatScheme(scheme, t);
+    if (!QEditor::editors().isEmpty()) {
+        QDocument::setBaseFont(QDocument::baseFont(), true);
+    }
 
     QEditor::setSmoothCursorEnabled(settings.smoothCursor);
     QEditor::setSmoothCaretColor(t.highContrast ? QColor(t.fg) : QColor(t.cyan));

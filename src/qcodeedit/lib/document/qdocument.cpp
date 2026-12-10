@@ -7634,22 +7634,18 @@ qreal QDocumentPrivate::textWidth(int fid, const QString& text){
 	  3. QFontMetric::width                        else
 	*/
 	bool containsSurrogates = false;
+	bool containsNonAscii = false;
 	if ( QDocumentPrivate::m_fixedPitch ) {
-		bool containsAsianChars = false;
 		foreach (const QChar& c, text){
 			const QChar::Category cat = c.category();
 			if (cat == QChar::Letter_Other || cat == QChar::Punctuation_Other)
-				containsAsianChars = true; //character which can have a different width even in fixed pitch fonts
+				containsNonAscii = true; //character which can have a different width even in fixed pitch fonts
 			else if (cat == QChar::Other_Surrogate || cat == QChar::Mark_Enclosing || cat == QChar::Mark_NonSpacing || cat == QChar::Mark_SpacingCombining)
 				containsSurrogates = true; //strange characters (e.g.  0xbcd, 0x1d164)
-            else if (c < QChar(0x20))
-				containsAsianChars = true;
-            else if (c >= QChar(0xff00) && c <= QChar(0xffef))
-                containsAsianChars = true;
-            else if (c >= QChar(0x3000) && c <= QChar(0x303f))
-                containsAsianChars = true;
+            else if (c < QChar(0x20) || c.unicode() > 0x007E)
+				containsNonAscii = true;
 		}
-		if (!containsAsianChars && !containsSurrogates)
+		if (!containsNonAscii && !containsSurrogates)
 			// TODO: we've blacklisted certain characters from which we know they may have non-standard text width
 			// so they are not treated here. However it would be more safe to whilelist standard characters
 			return text.length() * QDocumentPrivate::m_spaceWidth;
@@ -7659,10 +7655,12 @@ qreal QDocumentPrivate::textWidth(int fid, const QString& text){
 			const QChar::Category cat = c.category();
 			if (cat == QChar::Other_Surrogate || cat == QChar::Mark_Enclosing || cat == QChar::Mark_NonSpacing || cat == QChar::Mark_SpacingCombining)
 				containsSurrogates = true;
+			else if (c.unicode() > 0x007E)
+				containsNonAscii = true;
 		}
 	}
 
-	if ( containsSurrogates || (m_workArounds & QDocument::DisableWidthCache) )
+	if ( containsSurrogates || containsNonAscii || (m_workArounds & QDocument::DisableWidthCache) )
 		return UtilsUi::getFmWidth(m_fontMetrics[fid], text);
 
     qreal rwidth=0;

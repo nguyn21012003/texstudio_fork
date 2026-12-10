@@ -1525,8 +1525,10 @@ void Texstudio::setupMenus()
 
 	menu->addSeparator();
 	submenu = newManagedMenu(menu, "editorZoom", tr("Editor Zoom"));
-    newManagedEditorAction(submenu, "zoomIn", tr("Zoom In"), "zoomIn", QKeySequence(Qt::CTRL | Qt::Key_Plus));
-    newManagedEditorAction(submenu, "zoomOut", tr("Zoom Out"), "zoomOut", QKeySequence(Qt::CTRL | Qt::Key_Minus));
+    newManagedEditorAction(submenu, "zoomIn", tr("Zoom In"), "zoomIn",
+        QList<QKeySequence>() << QKeySequence(Qt::CTRL | Qt::Key_Plus) << QKeySequence(Qt::CTRL | Qt::Key_Equal));
+    newManagedEditorAction(submenu, "zoomOut", tr("Zoom Out"), "zoomOut",
+        QList<QKeySequence>() << QKeySequence(Qt::CTRL | Qt::Key_Minus) << QKeySequence(Qt::CTRL | Qt::Key_Underscore) << QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Minus));
     newManagedEditorAction(submenu, "resetZoom", tr("Reset Zoom"), "resetZoom", QKeySequence(Qt::CTRL | Qt::Key_0));
 
 	fullscreenModeAction = newManagedAction(menu, "fullscreenmode", tr("Full &Screen"), nullptr, QKeySequence::FullScreen);

@@ -345,13 +345,10 @@ QRectF QEditor::computeSmoothCaretDocRect() const
 {
 	if (!m_doc || !m_cursor.isValid()) return QRectF();
 	QDocumentLine line = m_cursor.line();
-	if (line.isNull()) return QRectF();
-	const int col = qBound(0, m_cursor.columnNumber(), line.length());
-	const QPointF off = line.cursorToDocumentOffset(col);
-	const qreal x = off.x();
-	const qreal y = m_doc->y(m_cursor.lineNumber()) + off.y();
+	if (line.isNull() || line.isHidden()) return QRectF();
+	const QPointF pt = m_cursor.documentPosition();
 	const qreal h = qMax<qreal>(12.0, m_doc->getLineSpacing());
-	return QRectF(x, y, 2.2, h);
+	return QRectF(pt.x() - 1.0, pt.y(), 2.0, h);
 }
 
 void QEditor::updateSmoothCaretRegion(const QRectF &docRect)
@@ -3493,9 +3490,10 @@ void QEditor::paintEvent(QPaintEvent */*e*/)
 				p.setRenderHint(QPainter::Antialiasing, true);
 				p.setPen(Qt::NoPen);
 				p.setBrush(c);
-				const qreal caretW = 2.2 + m_smoothCaretExtraWidth;
-				QRectF drawRect(m_smoothCaretCur.x(), m_smoothCaretCur.y() + 1.0, caretW, qMax<qreal>(6.0, m_smoothCaretCur.height() - 2.0));
-				p.drawRoundedRect(drawRect, 1.1, 1.1);
+				const qreal caretW = 2.0 + m_smoothCaretExtraWidth;
+				const qreal caretX = m_smoothCaretCur.x() - m_smoothCaretExtraWidth * 0.5;
+				QRectF drawRect(caretX, m_smoothCaretCur.y() + 1.0, caretW, qMax<qreal>(6.0, m_smoothCaretCur.height() - 2.0));
+				p.drawRoundedRect(drawRect, 1.0, 1.0);
 				m_smoothCaretPrevDrawn = drawRect;
 				p.restore();
 			}
@@ -6020,6 +6018,12 @@ void QEditor::zoom(int n)
 
 	if (m_wrapAfterNumChars)
 		setWrapAfterNumChars(m_wrapAfterNumChars); // updates the width for the new font
+
+	for (QEditor *ed : m_editors) {
+		if (!ed) continue;
+		ed->m_smoothCaretInit = false;
+		ed->viewport()->update();
+	}
 }
 
 /*!
